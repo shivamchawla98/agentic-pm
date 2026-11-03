@@ -1,0 +1,33 @@
+{
+  "name": "agentic-pm",
+  "displayName": "Agentic PM",
+  "description": "Project management with agents, inside the editor",
+  "version": "0.0.1",
+  "publisher": "shivamchawla98",
+  "engines": { "vscode": "^1.90.0" },
+  "main": "./out/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "viewsContainers": {
+      "activitybar": [{ "id": "agenticPm", "title": "Agentic PM", "icon": "$(checklist)" }]
+    },
+    "views": {
+      "agenticPm": [{ "id": "agenticPm.tasks", "name": "Tasks" }]
+    },
+    "commands": [
+      { "command": "agenticPm.addTask", "title": "Agentic PM: Add Task", "icon": "$(add)" }
+    ],
+    "menus": {
+      "view/title": [{ "command": "agenticPm.addTask", "when": "view == agenticPm.tasks", "group": "navigation" }]
+    }
+  },
+  "scripts": {
+    "compile": "tsc -p ./",
+    "watch": "tsc -watch -p ./"
+  },
+  "devDependencies": {
+    "@types/node": "^20.0.0",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.5.0"
+  }
+}
