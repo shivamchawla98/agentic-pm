@@ -4,21 +4,72 @@
   "description": "Project management with agents, inside the editor",
   "version": "0.0.1",
   "publisher": "shivamchawla98",
-  "engines": { "vscode": "^1.90.0" },
+  "engines": {
+    "vscode": "^1.90.0"
+  },
   "main": "./out/extension.js",
-  "activationEvents": [],
+  "activationEvents": [
+    "onView:agenticPm.tasks"
+  ],
   "contributes": {
     "viewsContainers": {
-      "activitybar": [{ "id": "agenticPm", "title": "Agentic PM", "icon": "$(checklist)" }]
+      "activitybar": [
+        {
+          "id": "agenticPm",
+          "title": "Agentic PM",
+          "icon": "$(checklist)"
+        }
+      ]
     },
     "views": {
-      "agenticPm": [{ "id": "agenticPm.tasks", "name": "Tasks" }]
+      "agenticPm": [
+        {
+          "id": "agenticPm.tasks",
+          "name": "Tasks"
+        }
+      ]
     },
     "commands": [
-      { "command": "agenticPm.addTask", "title": "Agentic PM: Add Task", "icon": "$(add)" }
+      {
+        "command": "agenticPm.addTask",
+        "title": "Agentic PM: Add Task",
+        "icon": "$(add)"
+      },
+      {
+        "command": "agenticPm.cycleStatus",
+        "title": "Cycle Status"
+      },
+      {
+        "command": "agenticPm.deleteTask",
+        "title": "Delete Task",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "agenticPm.runAgent",
+        "title": "Run Agent on Task",
+        "icon": "$(play)"
+      }
     ],
     "menus": {
-      "view/title": [{ "command": "agenticPm.addTask", "when": "view == agenticPm.tasks", "group": "navigation" }]
+      "view/title": [
+        {
+          "command": "agenticPm.addTask",
+          "when": "view == agenticPm.tasks",
+          "group": "navigation"
+        }
+      ],
+      "view/item/context": [
+        {
+          "command": "agenticPm.runAgent",
+          "when": "view == agenticPm.tasks && viewItem == task",
+          "group": "inline"
+        },
+        {
+          "command": "agenticPm.deleteTask",
+          "when": "view == agenticPm.tasks && viewItem == task",
+          "group": "inline"
+        }
+      ]
     }
   },
   "scripts": {
