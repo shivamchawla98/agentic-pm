@@ -9,7 +9,7 @@
   },
   "main": "./out/extension.js",
   "activationEvents": [
-    "onView:agenticPm.tasks"
+    "onStartupFinished"
   ],
   "contributes": {
     "viewsContainers": {
@@ -32,22 +32,80 @@
     "commands": [
       {
         "command": "agenticPm.addTask",
-        "title": "Agentic PM: Add Task",
+        "title": "Add Task",
+        "category": "Agentic PM",
         "icon": "$(add)"
       },
       {
-        "command": "agenticPm.cycleStatus",
-        "title": "Cycle Status"
+        "command": "agenticPm.planFromGoal",
+        "title": "Plan Tasks from a Goal (Claude)",
+        "category": "Agentic PM",
+        "icon": "$(sparkle)"
       },
       {
-        "command": "agenticPm.deleteTask",
-        "title": "Delete Task",
-        "icon": "$(trash)"
+        "command": "agenticPm.importTodos",
+        "title": "Import TODO/FIXME Comments as Tasks",
+        "category": "Agentic PM",
+        "icon": "$(search)"
+      },
+      {
+        "command": "agenticPm.importIssues",
+        "title": "Import GitHub Issues",
+        "category": "Agentic PM",
+        "icon": "$(github)"
+      },
+      {
+        "command": "agenticPm.generateReport",
+        "title": "Generate Standup / Status Report (Claude)",
+        "category": "Agentic PM",
+        "icon": "$(output)"
+      },
+      {
+        "command": "agenticPm.refresh",
+        "title": "Refresh",
+        "category": "Agentic PM",
+        "icon": "$(refresh)"
+      },
+      {
+        "command": "agenticPm.openTask",
+        "title": "Open Task Actions",
+        "category": "Agentic PM"
       },
       {
         "command": "agenticPm.runAgent",
         "title": "Run Agent on Task",
+        "category": "Agentic PM",
         "icon": "$(play)"
+      },
+      {
+        "command": "agenticPm.startTask",
+        "title": "Start Task on Git Branch",
+        "category": "Agentic PM",
+        "icon": "$(git-branch)"
+      },
+      {
+        "command": "agenticPm.cycleStatus",
+        "title": "Move Task to Next Status",
+        "category": "Agentic PM",
+        "icon": "$(arrow-right)"
+      },
+      {
+        "command": "agenticPm.markDone",
+        "title": "Mark Task Done",
+        "category": "Agentic PM",
+        "icon": "$(check)"
+      },
+      {
+        "command": "agenticPm.editTask",
+        "title": "Edit Task",
+        "category": "Agentic PM",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "agenticPm.deleteTask",
+        "title": "Delete Task",
+        "category": "Agentic PM",
+        "icon": "$(trash)"
       }
     ],
     "menus": {
@@ -55,26 +113,109 @@
         {
           "command": "agenticPm.addTask",
           "when": "view == agenticPm.tasks",
-          "group": "navigation"
+          "group": "navigation@1"
+        },
+        {
+          "command": "agenticPm.planFromGoal",
+          "when": "view == agenticPm.tasks",
+          "group": "navigation@2"
+        },
+        {
+          "command": "agenticPm.generateReport",
+          "when": "view == agenticPm.tasks",
+          "group": "navigation@3"
+        },
+        {
+          "command": "agenticPm.importTodos",
+          "when": "view == agenticPm.tasks",
+          "group": "import@1"
+        },
+        {
+          "command": "agenticPm.importIssues",
+          "when": "view == agenticPm.tasks",
+          "group": "import@2"
+        },
+        {
+          "command": "agenticPm.refresh",
+          "when": "view == agenticPm.tasks",
+          "group": "zz@1"
         }
       ],
       "view/item/context": [
         {
           "command": "agenticPm.runAgent",
-          "when": "view == agenticPm.tasks && viewItem == task",
-          "group": "inline"
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(todo|doing)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticPm.markDone",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(todo|doing)/",
+          "group": "inline@2"
+        },
+        {
+          "command": "agenticPm.runAgent",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "1_work@1"
+        },
+        {
+          "command": "agenticPm.startTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "1_work@2"
+        },
+        {
+          "command": "agenticPm.cycleStatus",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "2_status@1"
+        },
+        {
+          "command": "agenticPm.markDone",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "2_status@2"
+        },
+        {
+          "command": "agenticPm.editTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "3_edit@1"
         },
         {
           "command": "agenticPm.deleteTask",
-          "when": "view == agenticPm.tasks && viewItem == task",
-          "group": "inline"
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "3_edit@2"
+        }
+      ],
+      "commandPalette": [
+        {
+          "command": "agenticPm.openTask",
+          "when": "false"
         }
       ]
+    },
+    "viewsWelcome": [
+      {
+        "view": "agenticPm.tasks",
+        "contents": "No tasks yet.\n[Add a Task](command:agenticPm.addTask)\n[Plan from a Goal](command:agenticPm.planFromGoal)\n[Import TODOs from Code](command:agenticPm.importTodos)\n[Import GitHub Issues](command:agenticPm.importIssues)"
+      }
+    ],
+    "configuration": {
+      "title": "Agentic PM",
+      "properties": {
+        "agenticPm.claudePath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the claude CLI. Empty = auto-detect (~/.local/bin/claude, then PATH)."
+        },
+        "agenticPm.model": {
+          "type": "string",
+          "default": "sonnet",
+          "description": "Model alias passed to claude --model for planning, reports and agent runs (e.g. sonnet, opus, haiku)."
+        }
+      }
     }
   },
   "scripts": {
     "compile": "tsc -p ./",
-    "watch": "tsc -watch -p ./"
+    "watch": "tsc -watch -p ./",
+    "test": "tsc -p ./ && node --test test/*.test.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

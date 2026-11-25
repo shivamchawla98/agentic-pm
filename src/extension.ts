@@ -1,67 +1,13 @@
 import * as vscode from 'vscode';
-
-type Status = 'todo' | 'doing' | 'done';
-interface Task { id: string; title: string; status: Status; }
-
-const ICONS: Record<Status, string> = { todo: 'circle-outline', doing: 'sync', done: 'pass-filled' };
-const NEXT: Record<Status, Status> = { todo: 'doing', doing: 'done', done: 'todo' };
-
-class TaskStore {
-  private _change = new vscode.EventEmitter<void>();
-  readonly onDidChange = this._change.event;
-  tasks: Task[] = [];
-
-  private get file(): vscode.Uri | undefined {
-    const root = vscode.workspace.workspaceFolders?.[0]?.uri;
-    return root && vscode.Uri.joinPath(root, '.agentic-pm', 'tasks.json');
-  }
-
-  async load() {
-    const f = this.file;
-    if (!f) { this.tasks = []; return this._change.fire(); }
-    try {
-      const raw = await vscode.workspace.fs.readFile(f);
-      this.tasks = JSON.parse(Buffer.from(raw).toString('utf8'));
-    } catch { this.tasks = []; }
-    this._change.fire();
-  }
-
-  async save() {
-    const f = this.file;
-    if (!f) { vscode.window.showWarningMessage('Open a folder to save tasks.'); return; }
-    await vscode.workspace.fs.createDirectory(vscode.Uri.joinPath(f, '..'));
-    await vscode.workspace.fs.writeFile(f, Buffer.from(JSON.stringify(this.tasks, null, 2)));
-    this._change.fire();
-  }
-
-  async add(title: string) {
-    this.tasks.push({ id: Date.now().toString(36), title, status: 'todo' });
-    await this.save();
-  }
-  async setStatus(id: string, status: Status) {
-    const t = this.tasks.find(t => t.id === id);
-    if (t) { t.status = status; await this.save(); }
-  }
-  async remove(id: string) {
-    this.tasks = this.tasks.filter(t => t.id !== id);
-    await this.save();
-  }
-}
-
-class TaskProvider implements vscode.TreeDataProvider<Task> {
-  readonly onDidChangeTreeData: vscode.Event<void>;
-  constructor(private store: TaskStore) { this.onDidChangeTreeData = store.onDidChange; }
-  getChildren(): Task[] { return this.store.tasks; }
-  getTreeItem(t: Task): vscode.TreeItem {
-    const item = new vscode.TreeItem(t.title);
-    item.id = t.id;
-    item.description = t.status;
-    item.iconPath = new vscode.ThemeIcon(ICONS[t.status]);
-    item.contextValue = 'task';
-    item.command = { command: 'agenticPm.cycleStatus', title: 'Cycle status', arguments: [t] };
-    return item;
-  }
-}
+import { TaskStore } from './store';
+import { TaskTreeProvider, taskFromArg } from './tree';
+import { Priority, Status, Task, NEXT_STATUS } from './types';
+import { runAgentOnTask } from './agent';
+import { planFromGoal } from './plan';
+import { importTodos, openTodoLocation } from './todos';
+import { generateReport } from './report';
+import { importIssues, offerCloseIssue, openIssue } from './github';
+import { startTaskOnBranch } from './git';
 
 export function activate(context: vscode.ExtensionContext) {
   const store = new TaskStore();
@@ -72,26 +18,100 @@ export function activate(context: vscode.ExtensionContext) {
   watcher.onDidCreate(() => store.load());
   watcher.onDidDelete(() => store.load());
 
+  const status = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 50);
+  status.command = 'agenticPm.tasks.focus';
+  const refreshStatus = () => {
+    const n = (s: Status) => store.tasks.filter(t => t.status === s).length;
+    status.text = `$(checklist) ${n('doing')} doing · ${n('todo')} todo`;
+    status.tooltip = 'Agentic PM';
+    status.show();
+  };
+  store.onDidChange(refreshStatus);
+  store.onDidComplete(t => offerCloseIssue(store, t));
+
+  /** Commands from the tree pass a node; from the palette there is none, so ask. */
+  const pickTask = async (arg: unknown): Promise<Task | undefined> => {
+    const t = taskFromArg(arg);
+    if (t) return store.get(t.id);
+    if (!store.tasks.length) { vscode.window.showInformationMessage('Agentic PM: no tasks yet.'); return; }
+    const pick = await vscode.window.showQuickPick(
+      store.tasks.map(t => ({ label: t.title, description: t.status, t })), { title: 'Pick a task' });
+    return pick?.t;
+  };
+
+  const cmd = (id: string, fn: (...args: any[]) => any) =>
+    context.subscriptions.push(vscode.commands.registerCommand(id, fn));
+
+  cmd('agenticPm.addTask', async () => {
+    const title = await vscode.window.showInputBox({ prompt: 'Task title' });
+    if (!title) return;
+    const description = await vscode.window.showInputBox({ prompt: 'Description (optional, Enter to skip)' });
+    const priority = await pickPriority('medium');
+    await store.add({ title, description: description || undefined, priority: priority ?? 'medium' });
+  });
+
+  cmd('agenticPm.openTask', async (arg: unknown) => {
+    const t = await pickTask(arg);
+    if (!t) return;
+    type Action = vscode.QuickPickItem & { run: () => any };
+    const actions: Action[] = [
+      { label: '$(play) Run agent on this task', run: () => runAgentOnTask(store, t) },
+      { label: '$(git-branch) Start on a git branch', run: () => startTaskOnBranch(store, t) },
+      { label: `$(arrow-right) Move to ${NEXT_STATUS[t.status]}`, run: () => store.setStatus(t.id, NEXT_STATUS[t.status]) },
+      { label: '$(edit) Edit title / description / priority', run: () => editTask(t) },
+    ];
+    if (t.source?.type === 'todo') actions.push({ label: '$(go-to-file) Go to TODO in code', run: () => openTodoLocation(store, t) });
+    if (t.source?.type === 'github') actions.push({ label: '$(github) Open issue on GitHub', run: () => openIssue(t) });
+    actions.push({ label: '$(trash) Delete task', run: () => confirmDelete(t) });
+    const pick = await vscode.window.showQuickPick(actions, {
+      title: t.title,
+      placeHolder: [t.status, t.priority, t.description?.slice(0, 120)].filter(Boolean).join(' · '),
+    });
+    await pick?.run();
+  });
+
+  cmd('agenticPm.runAgent', async (arg: unknown) => { const t = await pickTask(arg); if (t) await runAgentOnTask(store, t); });
+  cmd('agenticPm.startTask', async (arg: unknown) => { const t = await pickTask(arg); if (t) await startTaskOnBranch(store, t); });
+  cmd('agenticPm.cycleStatus', async (arg: unknown) => { const t = await pickTask(arg); if (t) await store.setStatus(t.id, NEXT_STATUS[t.status]); });
+  cmd('agenticPm.markDone', async (arg: unknown) => { const t = await pickTask(arg); if (t) await store.setStatus(t.id, 'done'); });
+  cmd('agenticPm.editTask', async (arg: unknown) => { const t = await pickTask(arg); if (t) await editTask(t); });
+  cmd('agenticPm.deleteTask', async (arg: unknown) => { const t = await pickTask(arg); if (t) await confirmDelete(t); });
+  cmd('agenticPm.planFromGoal', () => planFromGoal(store));
+  cmd('agenticPm.importTodos', () => importTodos(store));
+  cmd('agenticPm.generateReport', () => generateReport(store));
+  cmd('agenticPm.importIssues', () => importIssues(store));
+  cmd('agenticPm.refresh', () => store.load());
+
+  async function editTask(t: Task) {
+    const title = await vscode.window.showInputBox({ prompt: 'Title', value: t.title });
+    if (title === undefined) return;
+    const description = await vscode.window.showInputBox({ prompt: 'Description', value: t.description ?? '' });
+    if (description === undefined) return;
+    const priority = await pickPriority(t.priority);
+    if (!priority) return;
+    await store.update(t.id, { title: title || t.title, description: description || undefined, priority });
+  }
+
+  async function confirmDelete(t: Task) {
+    const ok = await vscode.window.showWarningMessage(`Delete "${t.title}"?`, { modal: true }, 'Delete');
+    if (ok === 'Delete') await store.remove(t.id);
+  }
+
   context.subscriptions.push(
     watcher,
-    vscode.window.registerTreeDataProvider('agenticPm.tasks', new TaskProvider(store)),
-    vscode.commands.registerCommand('agenticPm.addTask', async () => {
-      const title = await vscode.window.showInputBox({ prompt: 'Task title' });
-      if (title) await store.add(title);
-    }),
-    vscode.commands.registerCommand('agenticPm.cycleStatus', (t: Task) => store.setStatus(t.id, NEXT[t.status])),
-    vscode.commands.registerCommand('agenticPm.deleteTask', (t: Task) => store.remove(t.id)),
-    vscode.commands.registerCommand('agenticPm.runAgent', async (t: Task) => {
-      await store.setStatus(t.id, 'doing');
-      const term = vscode.window.createTerminal({
-        name: `Agent: ${t.title.slice(0, 30)}`,
-        cwd: vscode.workspace.workspaceFolders?.[0]?.uri,
-      });
-      term.show();
-      const prompt = `Work on this task from .agentic-pm/tasks.json (id ${t.id}): ${t.title}. When finished, set its status to "done" in that file.`;
-      term.sendText(`claude ${JSON.stringify(prompt)}`);
-    })
+    status,
+    vscode.window.registerTreeDataProvider('agenticPm.tasks', new TaskTreeProvider(store)),
+    vscode.workspace.onDidChangeWorkspaceFolders(() => store.load()),
   );
+  refreshStatus();
+}
+
+async function pickPriority(current: Priority): Promise<Priority | undefined> {
+  const order: Priority[] = ['high', 'medium', 'low'];
+  const pick = await vscode.window.showQuickPick(
+    order.map(p => ({ label: p, description: p === current ? 'current' : undefined })),
+    { title: 'Priority' });
+  return pick?.label as Priority | undefined;
 }
 
 export function deactivate() {}
