@@ -139,7 +139,12 @@ export function activate(context: vscode.ExtensionContext) {
   context.subscriptions.push(
     watcher,
     status,
-    vscode.window.registerTreeDataProvider('agenticPm.tasks', new TaskTreeProvider(store)),
+    (() => {
+      const provider = new TaskTreeProvider(store);
+      return vscode.window.createTreeView('agenticPm.tasks', {
+        treeDataProvider: provider, dragAndDropController: provider, canSelectMany: true, showCollapseAll: true,
+      });
+    })(),
     vscode.workspace.onDidChangeWorkspaceFolders(() => store.load()),
   );
   refreshStatus();

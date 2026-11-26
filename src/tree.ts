@@ -6,9 +6,27 @@ type Node = { kind: 'group'; status: Status } | { kind: 'task'; task: Task };
 
 const PRIORITY_MARK = { high: '‼ ', medium: '', low: '↓ ' };
 
-export class TaskTreeProvider implements vscode.TreeDataProvider<Node> {
+const DRAG_MIME = 'application/vnd.code.tree.agenticpm.tasks';
+
+export class TaskTreeProvider implements vscode.TreeDataProvider<Node>, vscode.TreeDragAndDropController<Node> {
   readonly onDidChangeTreeData: vscode.Event<void>;
+  readonly dragMimeTypes = [DRAG_MIME];
+  readonly dropMimeTypes = [DRAG_MIME];
   constructor(private store: TaskStore) { this.onDidChangeTreeData = store.onDidChange; }
+
+  // Drag tasks onto a status group (Todo / Doing / Done), or onto another task to join its group.
+  handleDrag(source: readonly Node[], data: vscode.DataTransfer): void {
+    const ids = source.filter(n => n.kind === 'task').map(n => (n as { task: Task }).task.id);
+    if (ids.length) data.set(DRAG_MIME, new vscode.DataTransferItem(ids));
+  }
+
+  async handleDrop(target: Node | undefined, data: vscode.DataTransfer): Promise<void> {
+    if (!target) return;
+    const item = data.get(DRAG_MIME);
+    const ids: string[] = item ? (typeof item.value === 'string' ? JSON.parse(item.value) : item.value) : [];
+    const status: Status = target.kind === 'group' ? target.status : target.task.status;
+    for (const id of ids) await this.store.setStatus(id, status);
+  }
 
   getChildren(node?: Node): Node[] {
     // Returning nothing when empty lets VS Code show the welcome view with starter buttons.
