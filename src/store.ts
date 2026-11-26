@@ -116,6 +116,7 @@ export function normalize(raw: any): Task {
     priority,
     createdAt: raw?.createdAt ?? new Date().toISOString(),
     branch: raw?.branch,
+    worktree: raw?.worktree,
     source: raw?.source ?? { type: 'manual' },
     log: Array.isArray(raw?.log) ? raw.log : [],
   };

@@ -26,6 +26,10 @@
         {
           "id": "agenticPm.tasks",
           "name": "Tasks"
+        },
+        {
+          "id": "agenticPm.agents",
+          "name": "Agents (isolated)"
         }
       ]
     },
@@ -106,10 +110,63 @@
         "title": "Delete Task",
         "category": "Agentic PM",
         "icon": "$(trash)"
+      },
+      {
+        "command": "agenticPm.openBoard",
+        "title": "Open Kanban Board",
+        "category": "Agentic PM",
+        "icon": "$(project)"
+      },
+      {
+        "command": "agenticPm.runAgentIsolated",
+        "title": "Run Agent in Isolated Worktree",
+        "category": "Agentic PM",
+        "icon": "$(repo-forked)"
+      },
+      {
+        "command": "agenticPm.runManyIsolated",
+        "title": "Run Agents in Parallel (Worktrees)",
+        "category": "Agentic PM",
+        "icon": "$(run-all)"
+      },
+      {
+        "command": "agenticPm.reviewAgent",
+        "title": "Review Agent Changes",
+        "category": "Agentic PM",
+        "icon": "$(diff)"
+      },
+      {
+        "command": "agenticPm.mergeAgent",
+        "title": "Merge Agent Branch",
+        "category": "Agentic PM",
+        "icon": "$(git-merge)"
+      },
+      {
+        "command": "agenticPm.removeAgent",
+        "title": "Remove Agent Worktree",
+        "category": "Agentic PM",
+        "icon": "$(trash)"
+      },
+      {
+        "command": "agenticPm.openAgentWindow",
+        "title": "Open Agent Worktree in New Window",
+        "category": "Agentic PM",
+        "icon": "$(window)"
+      },
+      {
+        "command": "agenticPm.refreshAgents",
+        "title": "Refresh Agents",
+        "category": "Agentic PM",
+        "icon": "$(refresh)"
       }
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "agenticPm.openBoard",
+          "when": "view == agenticPm.tasks",
+          "group": "navigation@0"
+        },
         {
           "command": "agenticPm.addTask",
           "when": "view == agenticPm.tasks",
@@ -126,6 +183,11 @@
           "group": "navigation@3"
         },
         {
+          "command": "agenticPm.runManyIsolated",
+          "when": "view == agenticPm.tasks",
+          "group": "agents@1"
+        },
+        {
           "command": "agenticPm.importTodos",
           "when": "view == agenticPm.tasks",
           "group": "import@1"
@@ -139,6 +201,16 @@
           "command": "agenticPm.refresh",
           "when": "view == agenticPm.tasks",
           "group": "zz@1"
+        },
+        {
+          "command": "agenticPm.runManyIsolated",
+          "when": "view == agenticPm.agents",
+          "group": "navigation@1"
+        },
+        {
+          "command": "agenticPm.refreshAgents",
+          "when": "view == agenticPm.agents",
+          "group": "navigation@2"
         }
       ],
       "view/item/context": [
@@ -151,6 +223,11 @@
           "command": "agenticPm.markDone",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(todo|doing)/",
           "group": "inline@2"
+        },
+        {
+          "command": "agenticPm.runAgentIsolated",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(todo|doing)/",
+          "group": "inline@1.5"
         },
         {
           "command": "agenticPm.runAgent",
@@ -181,6 +258,41 @@
           "command": "agenticPm.deleteTask",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/",
           "group": "3_edit@2"
+        },
+        {
+          "command": "agenticPm.runAgentIsolated",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "1_work@1.5"
+        },
+        {
+          "command": "agenticPm.reviewAgent",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticPm.mergeAgent",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "inline@2"
+        },
+        {
+          "command": "agenticPm.reviewAgent",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "1@1"
+        },
+        {
+          "command": "agenticPm.openAgentWindow",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "1@2"
+        },
+        {
+          "command": "agenticPm.mergeAgent",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "2@1"
+        },
+        {
+          "command": "agenticPm.removeAgent",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "2@2"
         }
       ],
       "commandPalette": [
@@ -194,6 +306,10 @@
       {
         "view": "agenticPm.tasks",
         "contents": "No tasks yet.\n[Add a Task](command:agenticPm.addTask)\n[Plan from a Goal](command:agenticPm.planFromGoal)\n[Import TODOs from Code](command:agenticPm.importTodos)\n[Import GitHub Issues](command:agenticPm.importIssues)"
+      },
+      {
+        "view": "agenticPm.agents",
+        "contents": "Isolated agents each work in their own git worktree and branch, so several can run at once.\n[Run Agents in Parallel](command:agenticPm.runManyIsolated)"
       }
     ],
     "configuration": {

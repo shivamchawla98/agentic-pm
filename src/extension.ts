@@ -8,6 +8,10 @@ import { importTodos, openTodoLocation } from './todos';
 import { generateReport } from './report';
 import { importIssues, offerCloseIssue, openIssue } from './github';
 import { startTaskOnBranch } from './git';
+import { BoardPanel } from './board';
+import {
+  AgentsProvider, agentTask, runAgentIsolated, runManyIsolated, reviewAgent, mergeAgent, removeAgent, openAgentWindow,
+} from './worktrees';
 
 export function activate(context: vscode.ExtensionContext) {
   const store = new TaskStore();
@@ -56,6 +60,7 @@ export function activate(context: vscode.ExtensionContext) {
     type Action = vscode.QuickPickItem & { run: () => any };
     const actions: Action[] = [
       { label: '$(play) Run agent on this task', run: () => runAgentOnTask(store, t) },
+      { label: '$(repo-forked) Run agent in an isolated worktree', run: () => runAgentIsolated(store, t) },
       { label: '$(git-branch) Start on a git branch', run: () => startTaskOnBranch(store, t) },
       { label: `$(arrow-right) Move to ${NEXT_STATUS[t.status]}`, run: () => store.setStatus(t.id, NEXT_STATUS[t.status]) },
       { label: '$(edit) Edit title / description / priority', run: () => editTask(t) },
@@ -81,6 +86,27 @@ export function activate(context: vscode.ExtensionContext) {
   cmd('agenticPm.generateReport', () => generateReport(store));
   cmd('agenticPm.importIssues', () => importIssues(store));
   cmd('agenticPm.refresh', () => store.load());
+
+  // Kanban board
+  cmd('agenticPm.openBoard', () => BoardPanel.show(context, store));
+
+  // Parallel isolated agents
+  const agents = new AgentsProvider(store);
+  const pickAgent = async (arg: unknown) => {
+    const t = agentTask(arg);
+    if (t) return store.get(t.id);
+    const withWt = store.tasks.filter(x => x.worktree);
+    if (!withWt.length) { vscode.window.showInformationMessage('Agentic PM: no isolated agents.'); return; }
+    return (await vscode.window.showQuickPick(withWt.map(x => ({ label: x.title, description: x.branch, x }))))?.x;
+  };
+  cmd('agenticPm.runAgentIsolated', async (arg: unknown) => { const t = await pickTask(arg); if (t) await runAgentIsolated(store, t); });
+  cmd('agenticPm.runManyIsolated', () => runManyIsolated(store));
+  cmd('agenticPm.reviewAgent', async (arg: unknown) => { const t = await pickAgent(arg); if (t) await reviewAgent(store, t); });
+  cmd('agenticPm.mergeAgent', async (arg: unknown) => { const t = await pickAgent(arg); if (t) { await mergeAgent(store, t); agents.refresh(); } });
+  cmd('agenticPm.removeAgent', async (arg: unknown) => { const t = await pickAgent(arg); if (t) { await removeAgent(store, t); agents.refresh(); } });
+  cmd('agenticPm.openAgentWindow', async (arg: unknown) => { const t = await pickAgent(arg); if (t) await openAgentWindow(t); });
+  cmd('agenticPm.refreshAgents', () => agents.refresh());
+  context.subscriptions.push(vscode.window.registerTreeDataProvider('agenticPm.agents', agents));
 
   async function editTask(t: Task) {
     const title = await vscode.window.showInputBox({ prompt: 'Title', value: t.title });

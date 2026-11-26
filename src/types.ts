@@ -5,7 +5,10 @@ export type TaskSource =
   | { type: 'manual' }
   | { type: 'plan'; goal: string }
   | { type: 'todo'; file: string; line: number }
-  | { type: 'github'; number: number; url: string };
+  | { type: 'github'; number: number; url: string }
+  | { type: 'external'; provider: Provider; id: string; url?: string };
+
+export type Provider = 'linear' | 'asana' | 'notion';
 
 export interface LogEntry { at: string; text: string; }
 
@@ -17,6 +20,8 @@ export interface Task {
   priority: Priority;
   createdAt: string;
   branch?: string;
+  /** Absolute path of an isolated git worktree an agent is working in. */
+  worktree?: string;
   source?: TaskSource;
   log?: LogEntry[];
 }
