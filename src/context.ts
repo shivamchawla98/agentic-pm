@@ -3,6 +3,8 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { Task, STATUS_LABEL } from './schema';
 import { byId } from './graph';
+import { hookSettings, shq } from './hooks';
+export { shq };
 
 export const MCP_NAME = 'agentic-pm';
 
@@ -56,15 +58,17 @@ export function buildPrompt(task: Task): string {
   ].join(' ');
 }
 
-export interface AgentFiles { dir: string; contextFile: string; mcpConfigFile: string; settingsFile: string; }
+export interface AgentFiles { dir: string; contextFile: string; mcpConfigFile: string; settingsFile: string; headersFile: string; }
 
 /**
  * Writes the files a Claude Code run needs into `<root>/.agentic-pm/runs/<taskId>/`:
  * - context.md: task context, also emitted by a SessionStart hook so it survives compaction/resume
  * - mcp.json: points the agent at the extension's MCP server (with a bearer token)
- * - settings.json: the SessionStart hook
+ * - auth.headers: the same token for hook callbacks (read by curl from a 0600 file)
+ * - settings.json: the hooks. With a `runId`, every lifecycle hook reports to the extension (PRD R16) and
+ *   edits to protected paths are refused before they happen (PRD R10).
  */
-export function writeAgentFiles(root: string, task: Task, tasks: Task[], mcp: { url: string; token: string }): AgentFiles {
+export function writeAgentFiles(root: string, task: Task, tasks: Task[], mcp: { url: string; token: string }, runId?: string): AgentFiles {
   const base = path.join(root, '.agentic-pm');
   ensureGitignore(base);
   const dir = path.join(base, 'runs', task.id);
@@ -72,14 +76,23 @@ export function writeAgentFiles(root: string, task: Task, tasks: Task[], mcp: { 
   const contextFile = path.join(dir, 'context.md');
   const mcpConfigFile = path.join(dir, 'mcp.json');
   const settingsFile = path.join(dir, 'settings.json');
+  const headersFile = path.join(dir, 'auth.headers');
   fs.writeFileSync(contextFile, renderTaskContext(task, tasks));
-  fs.writeFileSync(mcpConfigFile, JSON.stringify({
+  writePrivate(mcpConfigFile, JSON.stringify({
     mcpServers: { [MCP_NAME]: { type: 'http', url: mcp.url, headers: { Authorization: `Bearer ${mcp.token}` } } },
-  }, null, 2), { mode: 0o600 });
-  fs.writeFileSync(settingsFile, JSON.stringify({
-    hooks: { SessionStart: [{ hooks: [{ type: 'command', command: `cat ${shq(contextFile)}` }] }] },
   }, null, 2));
-  return { dir, contextFile, mcpConfigFile, settingsFile };
+  writePrivate(headersFile, `Authorization: Bearer ${mcp.token}\n`);
+  const hooks = runId
+    ? hookSettings({ hookUrl: mcp.url.replace(/\/mcp$/, '/hook'), headersFile, contextFile, taskId: task.id, runId })
+    : { SessionStart: [{ hooks: [{ type: 'command', command: `cat ${shq(contextFile)}` }] }] };
+  fs.writeFileSync(settingsFile, JSON.stringify({ hooks }, null, 2));
+  return { dir, contextFile, mcpConfigFile, settingsFile, headersFile };
+}
+
+/** Creates or replaces a file readable only by the user (mode applies even if the file existed). */
+function writePrivate(file: string, text: string) {
+  fs.writeFileSync(file, text, { mode: 0o600 });
+  fs.chmodSync(file, 0o600);
 }
 
 /** Run files hold a session token and transcripts; keep them out of git by default. */
@@ -89,19 +102,28 @@ export function ensureGitignore(base: string) {
   if (!fs.existsSync(gi)) fs.writeFileSync(gi, 'runs/\n*.tmp\n');
 }
 
-export function shq(s: string): string {
-  return `'${s.replace(/'/g, `'\\''`)}'`;
-}
 
-/** Command line for an interactive Claude Code run on a task. */
-export function claudeCommand(bin: string, model: string, files: AgentFiles, task: Task, extra?: string): string {
+/**
+ * Command line for an interactive Claude Code run on a task. With `resume`, continues that session
+ * (used for "Request changes") and `prompt` replaces the default task prompt.
+ */
+export function claudeCommand(bin: string, model: string, files: AgentFiles, task: Task, extra?: string, opts: { resume?: string; prompt?: string } = {}): string {
   return [
     shq(bin), '--model', shq(model),
+    ...(opts.resume ? ['--resume', shq(opts.resume)] : []),
     '--mcp-config', shq(files.mcpConfigFile),
     '--settings', shq(files.settingsFile),
     '--allowedTools', shq(`mcp__${MCP_NAME}`),
-    shq(buildPrompt(task) + (extra ? ' ' + extra : '')),
+    shq((opts.prompt ?? buildPrompt(task)) + (extra ? ' ' + extra : '')),
   ].join(' ');
+}
+
+export function feedbackPrompt(task: Task, feedback: string): string {
+  return [
+    `Review feedback on Agentic PM task ${task.id} (${task.title}):`,
+    feedback.trim(),
+    'Address this feedback, then call request_review again with an updated summary and per-criterion evidence.',
+  ].join('\n\n');
 }
 
 /** Rewrites context.md for a task that has a run directory, so hooks inject current memory/spec. */

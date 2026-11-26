@@ -50,6 +50,7 @@ export function boardHtml(cspSource: string, nonce: string): string {
   let COLS = [];     // [{ id, label, statuses }] sent by the host
   let ORDER = [];
   let BLOCKED = {};  // task id -> [blocking task titles]
+  let GATES = {};    // task id -> { ok, required, reasons } (evidence gate for Done)
   const RANK = { high: 0, medium: 1, low: 2 };
   const board = document.getElementById('board');
   let drag = null;          // active pointer drag
@@ -87,6 +88,9 @@ export function boardHtml(cspSource: string, nonce: string): string {
     if (t.status === 'failed' || t.status === 'cancelled') tags.push(t.status);
     const ac = (t.spec && t.spec.acceptanceCriteria) || [];
     if (ac.length) tags.push('✓ ' + ac.filter(c => c.status === 'met').length + '/' + ac.length);
+    const g = GATES[t.id];
+    if (t.status === 'review' && g && g.required) tags.push(g.ok ? '✅ ready to accept' : '⚠ ' + g.reasons.length + ' to resolve');
+    if (t.doneOverride) tags.push('override');
     if (t.priority !== 'medium') tags.push(t.priority);
     if (t.source && t.source.type === 'github') tags.push('#' + t.source.number);
     if (t.source && t.source.type === 'todo') tags.push('TODO');
@@ -101,6 +105,7 @@ export function boardHtml(cspSource: string, nonce: string): string {
         (i > 0 ? '<button data-a="left" title="Move to ' + ORDER[i - 1] + '">←</button>' : '') +
         (i < ORDER.length - 1 ? '<button data-a="right" title="Move to ' + ORDER[i + 1] + '">→</button>' : '') +
         (['backlog', 'ready', 'failed'].includes(t.status) ? '<button data-a="run" title="Run agent here">▶</button><button data-a="runIsolated" title="Run agent in isolated worktree">⑂</button>' : '') +
+        ((t.runs && t.runs.length) || t.status === 'review' ? '<button data-a="review" title="Review: diff, checks, criteria">👁</button>' : '') +
         '<button data-a="open" title="Open task details">✎</button><button data-a="actions" title="All actions">⋯</button>' +
       '</span></div>';
 
@@ -188,6 +193,7 @@ export function boardHtml(cspSource: string, nonce: string): string {
     COLS = e.data.columns || COLS;
     ORDER = COLS.map(c => c.id);
     BLOCKED = e.data.blocked || {};
+    GATES = e.data.gates || {};
     if (drag) pendingTasks = e.data.tasks; else render(e.data.tasks);
   });
   vscode.postMessage({ type: 'ready' });

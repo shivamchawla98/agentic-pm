@@ -4,6 +4,34 @@ Project management inside the editor, where tasks can be handed to an AI agent (
 Tasks live in `.agentic-pm/tasks.json` in your workspace, so humans, the extension, and agents all
 read and write the same file.
 
+## Milestone 2 — evidence (v0.3)
+
+- **Evidence-gated Done**: a task with checks, protected paths or acceptance criteria can only reach Done when
+  the latest *Verify* passed every check, changed no protected file, still matches the working tree, and every
+  criterion is satisfied (agent evidence, passing checks, or a reviewer's confirmation, per criterion). Otherwise every
+  route to Done (drag, menus, form, merge) explains what's missing and offers *Verify now*, *Open review*, or
+  *Override…* with a required reason that is logged on the task. Tasks with none of these move to Done freely.
+- **Verify**: runs `checks[]` (with `CI=true`) in the task's worktree or folder, lists files changed since the run's
+  base commit (committed, uncommitted, untracked), flags any under `protectedPaths[]`, and fingerprints the tree so
+  later edits make the result stale. Runs automatically when a task enters Review (`agenticPm.autoVerify`, trusted
+  workspaces only).
+- **Protected paths are enforced live**: for Claude runs, a `PreToolUse` hook refuses Edit/Write on protected files and
+  on `.agentic-pm/` before the edit happens. Shell edits are caught by Verify's diff check.
+- **Review view** (👁 on a card, inline on Review tasks, or click an isolated agent): spec, criteria with agent evidence
+  and confirm boxes, the gate, check output, changed files, coloured diff, runs and activity. Actions: **Accept** (merges
+  the branch for isolated tasks), **Request changes** (saved to task memory, resumes the agent's Claude session with the
+  feedback), **Reject** (recorded as a failed approach; branch kept).
+- **Run records**: every launch is a run on the task (agent, model, cwd, base commit, session id, transcript, outcome,
+  exit reason, tokens). Per-event detail goes to `.agentic-pm/runs/<task>/<run>.events.jsonl`.
+- **Live status from hooks**: permission prompts and idle notifications set *Needs input*, activity sets *Running*
+  again, a turn ending without `request_review` sets *Needs input*, and a session ending early sets *Failed*. Only the
+  latest run moves a task. Hooks reach the extension through `curl`, with the token in a 0600 header file, and do nothing
+  if VS Code is closed. VS Code and OS notifications fire when an agent needs you or a task is ready for review.
+
+Tests: `npm test` (44 unit tests, including real git repos and the exact hook commands over HTTP), `npm run test:browser`
+(board, task form, review view), `npm run e2e` (M1, plus M2: a real agent's edit to a protected test is refused,
+and Done is refused for failing checks or an edited protected test; about $0.10 each).
+
 ## Milestone 1 — the work ledger (v0.2)
 
 See [docs/PRD.md](docs/PRD.md) for the product direction.
@@ -89,7 +117,9 @@ npm test          # compiles + unit tests for parsing helpers
 
 ## Layout
 
-`src/types.ts` model · `store.ts` JSON persistence + change/complete events · `tree.ts` sidebar ·
+`schema.ts` task schema v2 · `ledger.ts` single writer of tasks.json · `graph.ts` dependencies · `evidence.ts` Done gate,
+Verify, git diff/fingerprint · `hooks.ts` Claude hooks → status/runs/protected paths · `mcpServer.ts` board MCP + hook
+endpoint · `context.ts` per-run agent files · `review.ts`/`reviewHtml.ts` review view · `store.ts` VS Code wrapper · `tree.ts` sidebar ·
 `board.ts` Kanban webview · `agent.ts` · `worktrees.ts` isolated agents + Agents view · `plan.ts` · `todos.ts` ·
 `report.ts` · `github.ts` · `integrations.ts` Linear/Asana/Notion clients · `git.ts` · `proc.ts` CLI runner ·
 `util.ts`, `mappers.ts` pure helpers (unit-tested).

@@ -4,10 +4,11 @@ import { EventEmitter } from 'events';
 import * as fs from 'fs';
 import * as path from 'path';
 import {
-  Task, Status, Priority, TaskSource, AcceptanceCriterion, MemoryKind, MEMORY_KINDS,
+  Task, Status, Priority, TaskSource, AcceptanceCriterion, MemoryKind, MEMORY_KINDS, RunRecord, Verification,
   migrate, serialize, newId, normalizeCriterion,
 } from './schema';
 import { wouldCycle } from './graph';
+import { gate } from './evidence';
 
 export interface NewTask {
   title: string;
@@ -95,6 +96,7 @@ export class Ledger extends EventEmitter {
       source: f.source ?? { type: 'manual' },
       memory: [],
       log: [{ at: now, text: 'Created' }],
+      runs: [],
     };
   }
 
@@ -146,10 +148,25 @@ export class Ledger extends EventEmitter {
     return t;
   }
 
-  async setStatus(id: string, status: Status, by = 'user', note?: string) {
+  /**
+   * Changes status. Done is evidence-gated (PRD R10): it is refused unless the recorded evidence passes
+   * the gate, or `opts.override` gives a reason, which is logged and kept on the task.
+   */
+  async setStatus(id: string, status: Status, by = 'user', note?: string, opts: { override?: string } = {}) {
     const t = this.require(id);
     const from = t.status;
     if (from === status) { if (note) { this.touch(t, note); await this.save(); } return t; }
+    if (status === 'done') {
+      const g = gate(t);
+      const reason = opts.override?.trim();
+      if (!g.ok && !reason) throw new LedgerError(`Cannot mark Done: ${g.reasons.join('; ')}`);
+      if (reason) {
+        t.doneOverride = { at: new Date().toISOString(), by, reason };
+        this.touch(t, `Done override by ${by}: ${reason}${g.reasons.length ? ` (unmet: ${g.reasons.join('; ')})` : ''}`);
+      }
+    } else if (from === 'done') {
+      t.doneOverride = undefined;
+    }
     t.status = status;
     this.touch(t, `Status ${from} → ${status} (by ${by})${note ? `: ${note}` : ''}`);
     await this.save();
@@ -162,6 +179,48 @@ export class Ledger extends EventEmitter {
     if (!MEMORY_KINDS.includes(kind)) throw new LedgerError(`Unknown memory kind "${kind}"`);
     t.memory.push({ at: new Date().toISOString(), author, kind, text: text.trim() });
     t.updatedAt = new Date().toISOString();
+    await this.save();
+  }
+
+  /** Starts a new attempt. Earlier evidence no longer describes the work, so it is cleared. */
+  async addRun(id: string, run: RunRecord) {
+    const t = this.require(id);
+    t.runs.push(run);
+    t.verification = undefined;
+    this.touch(t, `Run ${run.id} started (${run.agent}${run.model ? `, ${run.model}` : ''})`);
+    await this.save();
+  }
+
+  /** Patches a run record; saves only when something actually changed (hooks call this often). */
+  async updateRun(id: string, runId: string, patch: Partial<RunRecord>): Promise<RunRecord | undefined> {
+    const t = this.require(id);
+    const r = t.runs.find(x => x.id === runId);
+    if (!r) return undefined;
+    const changed = Object.entries(patch).some(([k, v]) => JSON.stringify((r as any)[k]) !== JSON.stringify(v));
+    if (!changed) return r;
+    Object.assign(r, patch);
+    t.updatedAt = new Date().toISOString();
+    await this.save();
+    return r;
+  }
+
+  async setVerification(id: string, v: Verification) {
+    const t = this.require(id);
+    t.verification = v;
+    const failed = v.checks.filter(c => !c.passed).length;
+    this.touch(t, `Verified by ${v.by}: ${v.checks.length - failed}/${v.checks.length} checks passed` +
+      `${v.protectedViolations.length ? `, ${v.protectedViolations.length} protected file(s) changed` : ''}, ${v.changedFiles.length} file(s) changed`);
+    await this.save();
+  }
+
+  /** Reviewer confirms (or un-confirms) an acceptance criterion. */
+  async confirmCriterion(id: string, criterionId: string, confirmed: boolean, by = 'user') {
+    const t = this.require(id);
+    const c = t.spec.acceptanceCriteria.find(a => a.id === criterionId);
+    if (!c) throw new LedgerError(`No criterion "${criterionId}" on task ${id}`);
+    if (!!c.confirmed === confirmed) return;
+    c.confirmed = confirmed || undefined;
+    this.touch(t, `Criterion ${criterionId} ${confirmed ? 'confirmed' : 'unconfirmed'} by ${by}`);
     await this.save();
   }
 

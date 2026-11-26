@@ -43,10 +43,14 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
   await store.update(task.id, { branch, worktree: wt });
   return launchAgent(store, store.get(task.id)!, {
     cwd: wt,
-    extra: `You are in an isolated git worktree on branch ${branch}; only change files inside it. ` +
-      'Before calling request_review, commit your work on this branch (git add -A && git commit). Do not merge or push.',
+    extra: worktreeInstructions(branch),
     preserveFocus: opts.quiet,
   });
+}
+
+export function worktreeInstructions(branch: string): string {
+  return `You are in an isolated git worktree on branch ${branch}; only change files inside it. ` +
+    'Before calling request_review, commit your work on this branch (git add -A && git commit). Do not merge or push.';
 }
 
 export async function runManyIsolated(store: TaskStore) {
@@ -101,7 +105,7 @@ export class AgentsProvider implements vscode.TreeDataProvider<AgentInfo> {
     item.iconPath = new vscode.ThemeIcon(STATUS_ICON[a.task.status]);
     item.tooltip = `${a.task.branch}\n${a.task.worktree}`;
     item.contextValue = 'agent';
-    item.command = { command: 'agenticPm.reviewAgent', title: 'Review changes', arguments: [a] };
+    item.command = { command: 'agenticPm.reviewTask', title: 'Review', arguments: [a] };
     return item;
   }
 }
@@ -130,27 +134,37 @@ export async function reviewAgent(store: TaskStore, task: Task) {
   await vscode.window.showTextDocument(doc, { preview: true });
 }
 
-export async function mergeAgent(store: TaskStore, task: Task) {
+/**
+ * Merges the task branch into the current branch (local only, never pushes). No status change: callers
+ * go through the evidence gate first (review.acceptTask). Returns true when merged.
+ */
+export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean> {
   const root = store.root?.fsPath;
-  if (!root || !task.branch) return;
+  if (!root || !task.branch) return false;
   const repo = await repoRoot(root);
-  if (!repo) return;
+  if (!repo) return false;
   const dirty = (await run('git', ['status', '--porcelain', '--untracked-files=no'], repo, 10_000)).stdout.trim();
-  if (dirty) { vscode.window.showWarningMessage('Agentic PM: commit or stash your own changes before merging an agent branch.'); return; }
+  if (dirty) { vscode.window.showWarningMessage('Agentic PM: commit or stash your own changes before merging an agent branch.'); return false; }
+  if (task.worktree && fs.existsSync(task.worktree)) {
+    const pending = (await run('git', ['status', '--porcelain'], task.worktree, 10_000)).stdout.split('\n').filter(Boolean).length;
+    if (pending) {
+      const go = await vscode.window.showWarningMessage(
+        `The agent left ${pending} uncommitted change(s) in its worktree. Only committed work is merged.`,
+        { modal: true }, 'Merge committed work only');
+      if (go !== 'Merge committed work only') return false;
+    }
+  }
   const current = (await run('git', ['branch', '--show-current'], repo, 10_000)).stdout.trim() || 'HEAD';
   const ok = await vscode.window.showWarningMessage(
     `Merge ${task.branch} into ${current}?`, { modal: true, detail: 'This is a local merge. Nothing is pushed.' }, 'Merge');
-  if (ok !== 'Merge') return;
+  if (ok !== 'Merge') return false;
   const res = await run('git', ['merge', '--no-ff', '-m', `Merge ${task.branch}: ${task.title}`, task.branch], repo, 60_000);
   if (res.code !== 0) {
     vscode.window.showErrorMessage(`Agentic PM: merge did not complete (conflicts?). Resolve in Source Control. ${res.stderr.slice(0, 200)}`);
-    return;
+    return false;
   }
-  (store.get(task.id)!.log ??= []).push({ at: new Date().toISOString(), text: `Merged ${task.branch} into ${current}` });
-  await store.save();
-  await store.setStatus(task.id, 'done');
-  const clean = await vscode.window.showInformationMessage(`Merged ${task.branch}. Remove its worktree?`, 'Remove worktree', 'Keep');
-  if (clean === 'Remove worktree') await removeAgent(store, task, { skipConfirm: true });
+  await store.addLog(task.id, `Merged ${task.branch} into ${current}`);
+  return true;
 }
 
 export async function removeAgent(store: TaskStore, task: Task, opts: { skipConfirm?: boolean } = {}) {

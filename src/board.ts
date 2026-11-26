@@ -2,6 +2,7 @@ import * as vscode from 'vscode';
 import { TaskStore } from './store';
 import { Status, COLUMNS, TERMINAL } from './schema';
 import { blockers } from './graph';
+import { gate, Gate } from './evidence';
 import { boardHtml } from './boardHtml';
 
 /** Kanban board: a webview with Todo / Doing / Done columns and drag-and-drop between them. */
@@ -32,13 +33,15 @@ export class BoardPanel {
   private push() {
     const tasks = this.store.tasks;
     const blocked: Record<string, string[]> = {};
+    const gates: Record<string, Gate> = {};
     for (const t of tasks) {
+      if (t.status === 'review') gates[t.id] = gate(t);
       if (TERMINAL.includes(t.status)) continue;
       const b = blockers(t, tasks);
       if (b.length) blocked[t.id] = b.map(x => x.title);
     }
     this.panel.webview.postMessage({
-      type: 'tasks', tasks, blocked,
+      type: 'tasks', tasks, blocked, gates,
       columns: COLUMNS.map(c => ({ id: c.id, label: c.label, statuses: c.statuses })),
     });
   }
@@ -50,12 +53,14 @@ export class BoardPanel {
       case 'move': {
         const col = COLUMNS.find(c => c.id === m.column);
         if (task && col && !col.statuses.includes(task.status)) await this.store.setStatus(task.id, col.dropStatus as Status);
+        this.push(); // the drop was optimistic: if the move was refused (e.g. Done gate), snap the card back
         break;
       }
       case 'open': if (task) await vscode.commands.executeCommand('agenticPm.editTaskDetails', { kind: 'task', task }); break;
       case 'actions': if (task) await vscode.commands.executeCommand('agenticPm.openTask', { kind: 'task', task }); break;
       case 'run': if (task) await vscode.commands.executeCommand('agenticPm.runAgent', { kind: 'task', task }); break;
       case 'runIsolated': if (task) await vscode.commands.executeCommand('agenticPm.runAgentIsolated', { kind: 'task', task }); break;
+      case 'review': if (task) await vscode.commands.executeCommand('agenticPm.reviewTask', { kind: 'task', task }); break;
       case 'add': await vscode.commands.executeCommand('agenticPm.addTask'); break;
       case 'plan': await vscode.commands.executeCommand('agenticPm.planFromGoal'); break;
     }

@@ -56,6 +56,8 @@ export interface AcceptanceCriterion {
   verifiedBy: 'check' | 'reviewer' | 'agent-evidence';
   status: 'pending' | 'met' | 'unmet';
   evidence?: string;
+  /** A human confirmed this criterion in the review view (required when verifiedBy is "reviewer"). */
+  confirmed?: boolean;
 }
 
 export interface Spec {
@@ -94,7 +96,55 @@ export interface Task {
   prUrl?: string;
   memory: MemoryEntry[];
   log: LogEntry[];
+  runs: RunRecord[];
+  verification?: Verification;
+  doneOverride?: DoneOverride;
 }
+
+/** One agent attempt at a task (PRD R12). Event detail lives in .agentic-pm/runs/<task>/<run>.events.jsonl. */
+export type RunOutcome = 'running' | 'needs_input' | 'review' | 'failed' | 'ended';
+export interface RunRecord {
+  id: string;
+  agent: AgentId;
+  model?: string;
+  cwd: string;
+  branch?: string;
+  /** HEAD when the run started; the diff for review and the protected-path check are taken against it. */
+  baseCommit?: string;
+  startedAt: string;
+  endedAt?: string;
+  outcome: RunOutcome;
+  exitReason?: string;
+  sessionId?: string;
+  transcriptPath?: string;
+  costUsd?: number;
+  tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+}
+
+export interface CheckResult {
+  command: string;
+  exitCode: number | null;
+  passed: boolean;
+  durationMs: number;
+  timedOut?: boolean;
+}
+
+/** Result of running checks + the protected-path diff check (PRD R10). Full output is in runs/<task>/verification.json. */
+export interface Verification {
+  at: string;
+  by: string;
+  cwd: string;
+  baseCommit?: string;
+  /** Tree hash of the working state that was verified; Done requires it to still match. */
+  fingerprint: string;
+  /** Hash of checks + protectedPaths at verification time; editing either invalidates it. */
+  configHash: string;
+  checks: CheckResult[];
+  changedFiles: string[];
+  protectedViolations: string[];
+}
+
+export interface DoneOverride { at: string; by: string; reason: string; }
 
 export interface LedgerFile { version: number; tasks: Task[]; }
 
@@ -122,6 +172,7 @@ export function normalizeCriterion(raw: any, i: number): AcceptanceCriterion | u
     verifiedBy: ['check', 'reviewer', 'agent-evidence'].includes(raw?.verifiedBy) ? raw.verifiedBy : 'reviewer',
     status: ['pending', 'met', 'unmet'].includes(raw?.status) ? raw.status : 'pending',
     evidence: str(raw?.evidence),
+    confirmed: raw?.confirmed === true ? true : undefined,
   };
 }
 
@@ -165,6 +216,10 @@ export function normalizeTask(raw: any): Task {
     prUrl: str(raw?.prUrl),
     memory,
     log: Array.isArray(raw?.log) ? raw.log.filter((l: any) => str(l?.text)) : [],
+    runs: Array.isArray(raw?.runs) ? raw.runs.filter((r: any) => str(r?.id) && str(r?.startedAt)) : [],
+    verification: raw?.verification && str(raw.verification.fingerprint) && Array.isArray(raw.verification.checks)
+      ? raw.verification : undefined,
+    doneOverride: raw?.doneOverride && str(raw.doneOverride.reason) ? raw.doneOverride : undefined,
   };
 }
 

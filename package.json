@@ -2,7 +2,7 @@
   "name": "agentic-pm",
   "displayName": "Agentic PM",
   "description": "Project management with agents, inside the editor",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "publisher": "shivamchawla98",
   "engines": {
     "vscode": "^1.101.0"
@@ -131,13 +131,13 @@
       },
       {
         "command": "agenticPm.reviewAgent",
-        "title": "Review Agent Changes",
+        "title": "Show Full Diff",
         "category": "Agentic PM",
         "icon": "$(diff)"
       },
       {
         "command": "agenticPm.mergeAgent",
-        "title": "Merge Agent Branch",
+        "title": "Accept & Merge (evidence-gated)",
         "category": "Agentic PM",
         "icon": "$(git-merge)"
       },
@@ -212,6 +212,24 @@
         "title": "Copy MCP Config for External Agents",
         "category": "Agentic PM",
         "icon": "$(copy)"
+      },
+      {
+        "command": "agenticPm.reviewTask",
+        "title": "Review Task (diff, checks, criteria, runs)",
+        "category": "Agentic PM",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "agenticPm.verifyTask",
+        "title": "Verify Task (run checks + protected-files check)",
+        "category": "Agentic PM",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "agenticPm.acceptTask",
+        "title": "Accept Task (gated Done, merges isolated branch)",
+        "category": "Agentic PM",
+        "icon": "$(check-all)"
       }
     ],
     "menus": {
@@ -293,6 +311,11 @@
         }
       ],
       "view/item/context": [
+        {
+          "command": "agenticPm.reviewTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-review/",
+          "group": "inline@0"
+        },
         {
           "command": "agenticPm.runAgent",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(backlog|ready|failed)/",
@@ -392,6 +415,16 @@
           "command": "agenticPm.removeAgent",
           "when": "view == agenticPm.agents && viewItem == agent",
           "group": "2@2"
+        },
+        {
+          "command": "agenticPm.reviewTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "1_work@5"
+        },
+        {
+          "command": "agenticPm.verifyTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "1_work@6"
         }
       ],
       "commandPalette": [
@@ -432,6 +465,16 @@
           ],
           "default": "worktree",
           "description": "How \"Start Next Ready Task\" runs agents: in an isolated git worktree, or in the workspace folder."
+        },
+        "agenticPm.autoVerify": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a task moves to Review, run its checks and the protected-files check automatically (trusted workspaces only)."
+        },
+        "agenticPm.osNotifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show an OS notification when an agent needs input or a task is ready for review while the editor is in the background."
         }
       }
     },
@@ -446,8 +489,8 @@
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "test": "tsc -p ./ && node --test test/*.test.js",
-    "test:browser": "tsc -p ./ && node test/board.browser.js && node test/taskForm.browser.js",
-    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js"
+    "test:browser": "tsc -p ./ && node test/board.browser.js && node test/taskForm.browser.js && node test/review.browser.js",
+    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js && node e2e/evidence.e2e.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
