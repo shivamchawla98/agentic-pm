@@ -364,7 +364,8 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "test": "tsc -p ./ && node --test test/*.test.js"
+    "test": "tsc -p ./ && node --test test/*.test.js",
+    "test:board": "tsc -p ./ && node test/board.browser.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
