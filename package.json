@@ -158,6 +158,24 @@
         "title": "Refresh Agents",
         "category": "Agentic PM",
         "icon": "$(refresh)"
+      },
+      {
+        "command": "agenticPm.connectIntegration",
+        "title": "Connect Project Tool (Linear / Asana / Notion)",
+        "category": "Agentic PM",
+        "icon": "$(plug)"
+      },
+      {
+        "command": "agenticPm.syncIntegrations",
+        "title": "Import from Connected Project Tools",
+        "category": "Agentic PM",
+        "icon": "$(cloud-download)"
+      },
+      {
+        "command": "agenticPm.disconnectIntegration",
+        "title": "Disconnect Project Tool",
+        "category": "Agentic PM",
+        "icon": "$(debug-disconnect)"
       }
     ],
     "menus": {
@@ -211,6 +229,21 @@
           "command": "agenticPm.refreshAgents",
           "when": "view == agenticPm.agents",
           "group": "navigation@2"
+        },
+        {
+          "command": "agenticPm.syncIntegrations",
+          "when": "view == agenticPm.tasks",
+          "group": "import@3"
+        },
+        {
+          "command": "agenticPm.connectIntegration",
+          "when": "view == agenticPm.tasks",
+          "group": "tools@1"
+        },
+        {
+          "command": "agenticPm.disconnectIntegration",
+          "when": "view == agenticPm.tasks",
+          "group": "tools@2"
         }
       ],
       "view/item/context": [
@@ -305,7 +338,7 @@
     "viewsWelcome": [
       {
         "view": "agenticPm.tasks",
-        "contents": "No tasks yet.\n[Add a Task](command:agenticPm.addTask)\n[Plan from a Goal](command:agenticPm.planFromGoal)\n[Import TODOs from Code](command:agenticPm.importTodos)\n[Import GitHub Issues](command:agenticPm.importIssues)"
+        "contents": "No tasks yet.\n[Add a Task](command:agenticPm.addTask)\n[Plan from a Goal](command:agenticPm.planFromGoal)\n[Import TODOs from Code](command:agenticPm.importTodos)\n[Import GitHub Issues](command:agenticPm.importIssues)\n[Connect Linear / Asana / Notion](command:agenticPm.connectIntegration)"
       },
       {
         "view": "agenticPm.agents",

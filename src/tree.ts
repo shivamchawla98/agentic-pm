@@ -40,6 +40,8 @@ export class TaskTreeProvider implements vscode.TreeDataProvider<Node> {
     item.description = [
       t.source?.type === 'github' ? `#${t.source.number}` : '',
       t.source?.type === 'todo' ? 'TODO' : '',
+      t.source?.type === 'external' ? t.source.provider : '',
+      t.worktree ? 'isolated' : '',
       t.branch ? `⎇ ${t.branch}` : '',
     ].filter(Boolean).join(' · ');
     item.tooltip = tooltip(t);
@@ -56,6 +58,8 @@ function tooltip(t: Task): vscode.MarkdownString {
   if (t.description) md.appendMarkdown(t.description + '\n\n');
   if (t.source?.type === 'github') md.appendMarkdown(`GitHub: [#${t.source.number}](${t.source.url})\n\n`);
   if (t.source?.type === 'todo') md.appendMarkdown(`From \`${t.source.file}:${t.source.line}\`\n\n`);
+  if (t.source?.type === 'external') md.appendMarkdown(`From ${t.source.provider}${t.source.url ? `: [open](${t.source.url})` : ''}\n\n`);
+  if (t.worktree) md.appendMarkdown(`Agent worktree: \`${t.worktree}\`\n\n`);
   const last = t.log?.slice(-3) ?? [];
   if (last.length) md.appendMarkdown('Recent:\n' + last.map(l => `- ${l.text}`).join('\n'));
   return md;

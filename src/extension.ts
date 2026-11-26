@@ -9,6 +9,7 @@ import { generateReport } from './report';
 import { importIssues, offerCloseIssue, openIssue } from './github';
 import { startTaskOnBranch } from './git';
 import { BoardPanel } from './board';
+import { Integrations } from './integrations';
 import {
   AgentsProvider, agentTask, runAgentIsolated, runManyIsolated, reviewAgent, mergeAgent, removeAgent, openAgentWindow,
 } from './worktrees';
@@ -31,7 +32,11 @@ export function activate(context: vscode.ExtensionContext) {
     status.show();
   };
   store.onDidChange(refreshStatus);
-  store.onDidComplete(t => offerCloseIssue(store, t));
+  const integrations = new Integrations(context, store);
+  store.onDidComplete(t => {
+    offerCloseIssue(store, t);
+    integrations.offerMarkDone(t);
+  });
 
   /** Commands from the tree pass a node; from the palette there is none, so ask. */
   const pickTask = async (arg: unknown): Promise<Task | undefined> => {
@@ -67,6 +72,9 @@ export function activate(context: vscode.ExtensionContext) {
     ];
     if (t.source?.type === 'todo') actions.push({ label: '$(go-to-file) Go to TODO in code', run: () => openTodoLocation(store, t) });
     if (t.source?.type === 'github') actions.push({ label: '$(github) Open issue on GitHub', run: () => openIssue(t) });
+    if (t.source?.type === 'external' && t.source.url) {
+      actions.push({ label: `$(link-external) Open in ${t.source.provider}`, run: () => integrations.openExternal(t) });
+    }
     actions.push({ label: '$(trash) Delete task', run: () => confirmDelete(t) });
     const pick = await vscode.window.showQuickPick(actions, {
       title: t.title,
@@ -86,6 +94,11 @@ export function activate(context: vscode.ExtensionContext) {
   cmd('agenticPm.generateReport', () => generateReport(store));
   cmd('agenticPm.importIssues', () => importIssues(store));
   cmd('agenticPm.refresh', () => store.load());
+
+  // Linear / Asana / Notion
+  cmd('agenticPm.connectIntegration', () => integrations.connect());
+  cmd('agenticPm.syncIntegrations', () => integrations.sync());
+  cmd('agenticPm.disconnectIntegration', () => integrations.disconnect());
 
   // Kanban board
   cmd('agenticPm.openBoard', () => BoardPanel.show(context, store));
