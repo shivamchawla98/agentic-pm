@@ -25,6 +25,8 @@ export function boardHtml(cspSource: string, nonce: string): string {
   .card.high { border-left-color: var(--vscode-charts-red, #f14c4c); }
   .card.low { border-left-color: var(--vscode-charts-green, #89d185); }
   .card.dragging { opacity: .35; }
+  .card.blocked { opacity: .7; border-style: dashed; }
+  .board { overflow-x: auto; }
   .ghost { position: fixed; pointer-events: none; z-index: 1000; opacity: .9; box-shadow: 0 6px 18px rgba(0,0,0,.35); cursor: grabbing; margin: 0; }
   body.is-dragging, body.is-dragging * { cursor: grabbing !important; }
   .card .title { font-weight: 500; margin-bottom: 4px; word-break: break-word; }
@@ -45,37 +47,46 @@ export function boardHtml(cspSource: string, nonce: string): string {
 <div class="board" id="board"></div>
 <script nonce="${nonce}">
   const vscode = acquireVsCodeApi();
-  const COLS = [['todo','Todo'],['doing','Doing'],['done','Done']];
-  const ORDER = COLS.map(c => c[0]);
+  let COLS = [];     // [{ id, label, statuses }] sent by the host
+  let ORDER = [];
+  let BLOCKED = {};  // task id -> [blocking task titles]
   const RANK = { high: 0, medium: 1, low: 2 };
   const board = document.getElementById('board');
   let drag = null;          // active pointer drag
   let pendingTasks = null;  // updates that arrive mid-drag are applied after drop
 
   const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-  const move = (id, status) => vscode.postMessage({ type: 'move', id, status });
+  const move = (id, column) => vscode.postMessage({ type: 'move', id, column });
 
   function render(tasks) {
     board.innerHTML = '';
-    for (const [status, label] of COLS) {
-      const items = tasks.filter(t => t.status === status).sort((a, b) => RANK[a.priority] - RANK[b.priority]);
+    board.style.gridTemplateColumns = 'repeat(' + COLS.length + ', minmax(170px, 1fr))';
+    for (const c of COLS) {
+      const items = tasks.filter(t => c.statuses.includes(t.status))
+        .sort((a, b) => RANK[a.priority] - RANK[b.priority] || String(a.createdAt).localeCompare(String(b.createdAt)));
       const col = document.createElement('section');
       col.className = 'col';
-      col.dataset.status = status;
-      col.innerHTML = '<h2><span>' + label + '</span><span>' + items.length + '</span></h2>' +
+      col.dataset.status = c.id;
+      col.innerHTML = '<h2><span>' + esc(c.label) + '</span><span>' + items.length + '</span></h2>' +
         (items.length ? '' : '<div class="empty">Drag tasks here</div>');
-      for (const t of items) col.appendChild(card(t));
+      for (const t of items) col.appendChild(card(t, c.id));
       board.appendChild(col);
     }
   }
 
-  function card(t) {
+  function card(t, colId) {
     const el = document.createElement('div');
-    el.className = 'card ' + t.priority;
+    const blocked = BLOCKED[t.id] || [];
+    el.className = 'card ' + t.priority + (blocked.length ? ' blocked' : '');
     el.dataset.id = t.id;
-    el.dataset.status = t.status;
-    const i = ORDER.indexOf(t.status);
+    el.dataset.status = colId;
+    const i = ORDER.indexOf(colId);
     const tags = [];
+    if (blocked.length) tags.push('🔒 blocked by ' + blocked.length);
+    if (t.status === 'needs_input') tags.push('🔔 needs input');
+    if (t.status === 'failed' || t.status === 'cancelled') tags.push(t.status);
+    const ac = (t.spec && t.spec.acceptanceCriteria) || [];
+    if (ac.length) tags.push('✓ ' + ac.filter(c => c.status === 'met').length + '/' + ac.length);
     if (t.priority !== 'medium') tags.push(t.priority);
     if (t.source && t.source.type === 'github') tags.push('#' + t.source.number);
     if (t.source && t.source.type === 'todo') tags.push('TODO');
@@ -89,8 +100,8 @@ export function boardHtml(cspSource: string, nonce: string): string {
       '<span class="actions">' +
         (i > 0 ? '<button data-a="left" title="Move to ' + ORDER[i - 1] + '">←</button>' : '') +
         (i < ORDER.length - 1 ? '<button data-a="right" title="Move to ' + ORDER[i + 1] + '">→</button>' : '') +
-        (t.status !== 'done' ? '<button data-a="run" title="Run agent here">▶</button><button data-a="runIsolated" title="Run agent in isolated worktree">⑂</button>' : '') +
-        '<button data-a="open" title="All actions">⋯</button>' +
+        (['backlog', 'ready', 'failed'].includes(t.status) ? '<button data-a="run" title="Run agent here">▶</button><button data-a="runIsolated" title="Run agent in isolated worktree">⑂</button>' : '') +
+        '<button data-a="open" title="Open task details">✎</button><button data-a="actions" title="All actions">⋯</button>' +
       '</span></div>';
 
     el.querySelectorAll('button[data-a]').forEach(b => b.addEventListener('click', e => {
@@ -174,6 +185,9 @@ export function boardHtml(cspSource: string, nonce: string): string {
   document.getElementById('plan').onclick = () => vscode.postMessage({ type: 'plan' });
   window.addEventListener('message', e => {
     if (e.data.type !== 'tasks') return;
+    COLS = e.data.columns || COLS;
+    ORDER = COLS.map(c => c.id);
+    BLOCKED = e.data.blocked || {};
     if (drag) pendingTasks = e.data.tasks; else render(e.data.tasks);
   });
   vscode.postMessage({ type: 'ready' });

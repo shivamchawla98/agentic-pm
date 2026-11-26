@@ -4,6 +4,27 @@ Project management inside the editor, where tasks can be handed to an AI agent (
 Tasks live in `.agentic-pm/tasks.json` in your workspace, so humans, the extension, and agents all
 read and write the same file.
 
+## Milestone 1 — the work ledger (v0.2)
+
+See [docs/PRD.md](docs/PRD.md) for the product direction.
+
+- **Task schema v2** (`.agentic-pm/tasks.json`, `{ "version": 2, "tasks": [...] }`): status
+  `backlog | ready | running | needs_input | review | done | failed | cancelled`, goal, acceptance criteria,
+  dependencies, owner vs executor, checks, protected paths, budget, memory, log. v1 files migrate automatically.
+- **Dependencies**: blocked tasks show a lock; *Start Next Ready Task* (▷ in the Tasks view) picks the highest-priority
+  Ready task whose dependencies are all Done/Cancelled. Cycles are rejected.
+- **Task details form**: ✎ on any task — spec, criteria, dependencies, agent/model, budget, checks, protected paths, memory.
+- **Board MCP server**: the extension serves MCP on `127.0.0.1` (bearer-token protected) with tools
+  `list_tasks`, `get_task`, `next_ready_task`, `update_status`, `report_progress`, `add_memory`, `request_review`,
+  `create_subtask`. Agents launched from the board are wired to it automatically; it is also registered with VS Code
+  so Copilot/agent mode can use it. Agents **cannot** mark tasks Done — they `request_review`.
+- **Task memory**: decisions/constraints/failed approaches are injected into every agent session via a Claude Code
+  `SessionStart` hook (startup, resume, and after compaction), and kept current as the task changes.
+- **Board columns**: Backlog · Ready · In progress · Review · Done.
+
+Tests: `npm test` (28 unit + MCP-client tests), `npm run test:browser` (board + task form in headless Chromium),
+`npm run e2e` (real Claude Code completes a task through MCP; costs ~$0.10).
+
 ## Use cases
 
 | # | Use case | How |

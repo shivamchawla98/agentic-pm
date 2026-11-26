@@ -1,6 +1,16 @@
 {
   "compilerOptions": {
-    "module": "commonjs", "target": "ES2022", "outDir": "out",
-    "rootDir": "src", "strict": true, "sourceMap": true, "lib": ["ES2022"]
+    "module": "commonjs",
+    "target": "ES2022",
+    "outDir": "out",
+    "rootDir": "src",
+    "strict": true,
+    "sourceMap": true,
+    "lib": [
+      "ES2022",
+      "DOM"
+    ],
+    "esModuleInterop": true,
+    "skipLibCheck": true
   }
 }

@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { TaskStore } from './store';
-import { Task } from './types';
+import { Task } from './schema';
 import { run } from './proc';
 
 /** Integration: pull open GitHub issues for this repo into the board, via the `gh` CLI. */

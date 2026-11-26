@@ -1,6 +1,7 @@
 import * as vscode from 'vscode';
 import { TaskStore } from './store';
-import { Status } from './types';
+import { Status, COLUMNS, TERMINAL } from './schema';
+import { blockers } from './graph';
 import { boardHtml } from './boardHtml';
 
 /** Kanban board: a webview with Todo / Doing / Done columns and drag-and-drop between them. */
@@ -29,17 +30,30 @@ export class BoardPanel {
   }
 
   private push() {
-    this.panel.webview.postMessage({ type: 'tasks', tasks: this.store.tasks });
+    const tasks = this.store.tasks;
+    const blocked: Record<string, string[]> = {};
+    for (const t of tasks) {
+      if (TERMINAL.includes(t.status)) continue;
+      const b = blockers(t, tasks);
+      if (b.length) blocked[t.id] = b.map(x => x.title);
+    }
+    this.panel.webview.postMessage({
+      type: 'tasks', tasks, blocked,
+      columns: COLUMNS.map(c => ({ id: c.id, label: c.label, statuses: c.statuses })),
+    });
   }
 
   private async onMessage(m: any) {
     const task = m?.id ? this.store.get(String(m.id)) : undefined;
     switch (m?.type) {
       case 'ready': this.push(); break;
-      case 'move':
-        if (task && ['todo', 'doing', 'done'].includes(m.status)) await this.store.setStatus(task.id, m.status as Status);
+      case 'move': {
+        const col = COLUMNS.find(c => c.id === m.column);
+        if (task && col && !col.statuses.includes(task.status)) await this.store.setStatus(task.id, col.dropStatus as Status);
         break;
-      case 'open': if (task) await vscode.commands.executeCommand('agenticPm.openTask', { kind: 'task', task }); break;
+      }
+      case 'open': if (task) await vscode.commands.executeCommand('agenticPm.editTaskDetails', { kind: 'task', task }); break;
+      case 'actions': if (task) await vscode.commands.executeCommand('agenticPm.openTask', { kind: 'task', task }); break;
       case 'run': if (task) await vscode.commands.executeCommand('agenticPm.runAgent', { kind: 'task', task }); break;
       case 'runIsolated': if (task) await vscode.commands.executeCommand('agenticPm.runAgentIsolated', { kind: 'task', task }); break;
       case 'add': await vscode.commands.executeCommand('agenticPm.addTask'); break;

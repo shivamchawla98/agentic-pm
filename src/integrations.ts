@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { TaskStore } from './store';
-import { Provider, Task } from './types';
+import { Provider, Task } from './schema';
 import {
   ExternalItem, mapLinearIssue, mapAsanaTask, mapNotionPage, findNotionDoneField, notionDoneUpdate,
   notionDatabaseTitle, NotionDoneField,

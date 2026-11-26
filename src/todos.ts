@@ -1,6 +1,6 @@
 import * as vscode from 'vscode';
 import { TaskStore } from './store';
-import { Task } from './types';
+import { Task } from './schema';
 import { findTodos } from './util';
 
 const INCLUDE = '**/*.{ts,tsx,js,jsx,mjs,cjs,py,go,rs,java,kt,swift,rb,php,c,h,cpp,hpp,cs,sh,css,scss,html,vue,svelte,sql,yaml,yml}';

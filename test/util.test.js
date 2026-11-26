@@ -12,12 +12,21 @@ test('extractJsonArray throws when there is no array', () => {
   assert.throws(() => extractJsonArray('no json here'), /No JSON array/);
 });
 
-test('toPlannedTasks drops bad items and defaults priority', () => {
+test('toPlannedTasks drops bad items, defaults priority and keys', () => {
   const out = toPlannedTasks([{ title: ' Build API ', priority: 'urgent' }, { nope: 1 }, { title: '' }, { title: 'X', priority: 'high', description: ' d ' }]);
   assert.deepEqual(out, [
-    { title: 'Build API', description: undefined, priority: 'medium' },
-    { title: 'X', description: 'd', priority: 'high' },
+    { key: 't1', title: 'Build API', description: undefined, priority: 'medium', acceptanceCriteria: [], dependsOnKeys: [] },
+    { key: 't2', title: 'X', description: 'd', priority: 'high', acceptanceCriteria: [], dependsOnKeys: [] },
   ]);
+});
+
+test('toPlannedTasks keeps criteria and valid dependency keys only', () => {
+  const out = toPlannedTasks([
+    { key: 'db', title: 'Schema', acceptanceCriteria: [' Migrations run ', 5, ''] },
+    { key: 'api', title: 'API', dependsOn: ['db', 'ghost', 'api'] },
+  ]);
+  assert.deepEqual(out[0].acceptanceCriteria, ['Migrations run']);
+  assert.deepEqual(out[1].dependsOnKeys, ['db']);
 });
 
 test('findTodos finds TODO/FIXME across comment styles with 1-based lines', () => {

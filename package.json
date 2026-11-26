@@ -2,10 +2,10 @@
   "name": "agentic-pm",
   "displayName": "Agentic PM",
   "description": "Project management with agents, inside the editor",
-  "version": "0.0.1",
+  "version": "0.2.0",
   "publisher": "shivamchawla98",
   "engines": {
-    "vscode": "^1.90.0"
+    "vscode": "^1.101.0"
   },
   "main": "./out/extension.js",
   "activationEvents": [
@@ -176,10 +176,51 @@
         "title": "Disconnect Project Tool",
         "category": "Agentic PM",
         "icon": "$(debug-disconnect)"
+      },
+      {
+        "command": "agenticPm.editTaskDetails",
+        "title": "Open Task Details",
+        "category": "Agentic PM",
+        "icon": "$(edit)"
+      },
+      {
+        "command": "agenticPm.startNextReady",
+        "title": "Start Next Ready Task",
+        "category": "Agentic PM",
+        "icon": "$(debug-start)"
+      },
+      {
+        "command": "agenticPm.setStatus",
+        "title": "Set Task Status\u2026",
+        "category": "Agentic PM",
+        "icon": "$(list-selection)"
+      },
+      {
+        "command": "agenticPm.setDependencies",
+        "title": "Set Task Dependencies\u2026",
+        "category": "Agentic PM",
+        "icon": "$(references)"
+      },
+      {
+        "command": "agenticPm.addMemory",
+        "title": "Add Task Memory\u2026",
+        "category": "Agentic PM",
+        "icon": "$(note)"
+      },
+      {
+        "command": "agenticPm.copyMcpConfig",
+        "title": "Copy MCP Config for External Agents",
+        "category": "Agentic PM",
+        "icon": "$(copy)"
       }
     ],
     "menus": {
       "view/title": [
+        {
+          "command": "agenticPm.startNextReady",
+          "when": "view == agenticPm.tasks",
+          "group": "navigation@0"
+        },
         {
           "command": "agenticPm.openBoard",
           "when": "view == agenticPm.tasks",
@@ -244,58 +285,83 @@
           "command": "agenticPm.disconnectIntegration",
           "when": "view == agenticPm.tasks",
           "group": "tools@2"
+        },
+        {
+          "command": "agenticPm.copyMcpConfig",
+          "when": "view == agenticPm.tasks",
+          "group": "tools@3"
         }
       ],
       "view/item/context": [
         {
           "command": "agenticPm.runAgent",
-          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(todo|doing)/",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(backlog|ready|failed)/",
           "group": "inline@1"
         },
         {
-          "command": "agenticPm.markDone",
-          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(todo|doing)/",
+          "command": "agenticPm.runAgentIsolated",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(backlog|ready|failed)/",
           "group": "inline@2"
         },
         {
-          "command": "agenticPm.runAgentIsolated",
-          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(todo|doing)/",
-          "group": "inline@1.5"
+          "command": "agenticPm.markDone",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-review/",
+          "group": "inline@3"
+        },
+        {
+          "command": "agenticPm.editTaskDetails",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "inline@4"
+        },
+        {
+          "command": "agenticPm.editTaskDetails",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "0_open@1"
         },
         {
           "command": "agenticPm.runAgent",
-          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(backlog|ready|running|needs_input|review|failed)/",
           "group": "1_work@1"
+        },
+        {
+          "command": "agenticPm.runAgentIsolated",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(backlog|ready|running|needs_input|review|failed)/",
+          "group": "1_work@2"
         },
         {
           "command": "agenticPm.startTask",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/",
-          "group": "1_work@2"
+          "group": "1_work@3"
         },
         {
-          "command": "agenticPm.cycleStatus",
+          "command": "agenticPm.setStatus",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/",
           "group": "2_status@1"
         },
         {
-          "command": "agenticPm.markDone",
+          "command": "agenticPm.cycleStatus",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/",
           "group": "2_status@2"
         },
         {
-          "command": "agenticPm.editTask",
+          "command": "agenticPm.markDone",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/",
-          "group": "3_edit@1"
+          "group": "2_status@3"
+        },
+        {
+          "command": "agenticPm.setDependencies",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "3_plan@1"
+        },
+        {
+          "command": "agenticPm.addMemory",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "3_plan@2"
         },
         {
           "command": "agenticPm.deleteTask",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/",
-          "group": "3_edit@2"
-        },
-        {
-          "command": "agenticPm.runAgentIsolated",
-          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
-          "group": "1_work@1.5"
+          "group": "9_delete@1"
         },
         {
           "command": "agenticPm.reviewAgent",
@@ -357,19 +423,39 @@
           "type": "string",
           "default": "sonnet",
           "description": "Model alias passed to claude --model for planning, reports and agent runs (e.g. sonnet, opus, haiku)."
+        },
+        "agenticPm.defaultRunMode": {
+          "type": "string",
+          "enum": [
+            "worktree",
+            "inPlace"
+          ],
+          "default": "worktree",
+          "description": "How \"Start Next Ready Task\" runs agents: in an isolated git worktree, or in the workspace folder."
         }
       }
-    }
+    },
+    "mcpServerDefinitionProviders": [
+      {
+        "id": "agenticPm.board",
+        "label": "Agentic PM Board"
+      }
+    ]
   },
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
     "test": "tsc -p ./ && node --test test/*.test.js",
-    "test:board": "tsc -p ./ && node test/board.browser.js"
+    "test:browser": "tsc -p ./ && node test/board.browser.js && node test/taskForm.browser.js",
+    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
     "typescript": "^5.5.0"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "zod": "^4.6.7"
   }
 }

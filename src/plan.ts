@@ -19,9 +19,11 @@ export async function planFromGoal(store: TaskStore) {
     'You are a project planner for the code in the current directory. Look at the codebase if useful.',
     `Goal: ${goal}`,
     `Open tasks that already exist (do not duplicate):\n${existing}`,
-    'Break the goal into 3 to 8 concrete, independently completable engineering tasks, in execution order.',
+    'Break the goal into 3 to 8 concrete, independently completable engineering tasks.',
+    'Give each a short unique "key". List in "dependsOn" the keys of tasks that must finish first (only real prerequisites, no cycles).',
+    'Give each 1-4 testable acceptance criteria.',
     'Respond with ONLY a JSON array, no prose, no code fences. Each item:',
-    '{"title": "<imperative, under 80 chars>", "description": "<what done looks like, 1-3 sentences>", "priority": "high"|"medium"|"low"}',
+    '{"key": "<short-id>", "title": "<imperative, under 80 chars>", "description": "<1-3 sentences>", "priority": "high"|"medium"|"low", "acceptanceCriteria": ["<testable statement>"], "dependsOn": ["<key>"]}',
   ].join('\n\n');
 
   let planned;
@@ -37,12 +39,23 @@ export async function planFromGoal(store: TaskStore) {
   }
   if (!planned.length) { vscode.window.showWarningMessage('Agentic PM: Claude returned no tasks.'); return; }
 
+  const titleOf = new Map(planned.map(p => [p.key, p.title]));
   const picks = await vscode.window.showQuickPick(
-    planned.map(p => ({ label: p.title, description: p.priority, detail: p.description, picked: true, p })),
-    { canPickMany: true, title: `Plan for: ${goal}`, placeHolder: 'Untick anything you do not want, then press Enter' },
+    planned.map(p => ({
+      label: p.title,
+      description: [p.priority, p.dependsOnKeys.length ? `after: ${p.dependsOnKeys.map(k => titleOf.get(k)).join(', ')}` : ''].filter(Boolean).join(' · '),
+      detail: [p.description, p.acceptanceCriteria.length ? `✓ ${p.acceptanceCriteria.join(' · ')}` : ''].filter(Boolean).join('  —  '),
+      picked: true, p,
+    })),
+    { canPickMany: true, title: `Plan for: ${goal}`, placeHolder: 'Untick anything you do not want, then press Enter', matchOnDetail: true },
   );
   if (!picks?.length) return;
 
-  await store.addMany(picks.map(x => ({ ...x.p, source: { type: 'plan' as const, goal } })));
+  // Dependencies on unticked tasks are dropped by the ledger (unknown keys resolve to nothing).
+  await store.addMany(picks.map(({ p }) => ({
+    key: p.key, title: p.title, description: p.description, priority: p.priority, goal,
+    acceptanceCriteria: p.acceptanceCriteria, dependsOnKeys: p.dependsOnKeys,
+    source: { type: 'plan' as const, goal },
+  })));
   vscode.window.showInformationMessage(`Agentic PM: added ${picks.length} tasks.`);
 }

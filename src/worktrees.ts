@@ -2,10 +2,11 @@ import * as vscode from 'vscode';
 import * as fs from 'fs';
 import * as path from 'path';
 import { TaskStore } from './store';
-import { Task } from './types';
+import { Task, STATUS_LABEL, STATUS_ICON } from './schema';
 import { run } from './proc';
 import { slugify } from './util';
-import { launchAgentTerminal } from './agent';
+import { launchAgent } from './agent';
+import { readyQueue } from './graph';
 
 /**
  * Parallel agents: each task gets its own git worktree (a separate checkout on its own branch),
@@ -40,22 +41,17 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
   }
 
   await store.update(task.id, { branch, worktree: wt });
-  await store.setStatus(task.id, 'doing');
-  const tasksFile = path.join(root, '.agentic-pm', 'tasks.json');
-  launchAgentTerminal(store.get(task.id)!, {
+  return launchAgent(store, store.get(task.id)!, {
     cwd: wt,
-    tasksFile,
-    extra: [
-      `You are in an isolated git worktree on branch ${branch}. Only change files inside ${wt}.`,
-      `When the work is done, commit it on this branch with a clear message (git add -A && git commit). Do not merge or push.`,
-    ],
+    extra: `You are in an isolated git worktree on branch ${branch}; only change files inside it. ` +
+      'Before calling request_review, commit your work on this branch (git add -A && git commit). Do not merge or push.',
     preserveFocus: opts.quiet,
   });
 }
 
 export async function runManyIsolated(store: TaskStore) {
-  const candidates = store.tasks.filter(t => t.status === 'todo');
-  if (!candidates.length) { vscode.window.showInformationMessage('Agentic PM: no Todo tasks to run.'); return; }
+  const candidates = readyQueue(store.tasks);
+  if (!candidates.length) { vscode.window.showInformationMessage('Agentic PM: no Ready, unblocked tasks to run.'); return; }
   const picks = await vscode.window.showQuickPick(
     candidates.map(t => ({ label: t.title, description: t.priority, t })),
     { canPickMany: true, title: 'Run agents in parallel (each in its own worktree)', placeHolder: 'Pick up to 5 tasks' },
@@ -100,9 +96,9 @@ export class AgentsProvider implements vscode.TreeDataProvider<AgentInfo> {
   getTreeItem(a: AgentInfo): vscode.TreeItem {
     const item = new vscode.TreeItem(a.task.title);
     item.id = `agent-${a.task.id}`;
-    const state = !a.exists ? 'worktree missing' : a.task.status === 'done' ? 'done' : 'working';
+    const state = !a.exists ? 'worktree missing' : STATUS_LABEL[a.task.status].toLowerCase();
     item.description = `${state} · ${a.ahead} commit${a.ahead === 1 ? '' : 's'}${a.dirty ? ` · ${a.dirty} uncommitted` : ''}`;
-    item.iconPath = new vscode.ThemeIcon(a.task.status === 'done' ? 'pass-filled' : 'loading~spin');
+    item.iconPath = new vscode.ThemeIcon(STATUS_ICON[a.task.status]);
     item.tooltip = `${a.task.branch}\n${a.task.worktree}`;
     item.contextValue = 'agent';
     item.command = { command: 'agenticPm.reviewAgent', title: 'Review changes', arguments: [a] };

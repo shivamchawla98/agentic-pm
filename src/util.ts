@@ -10,16 +10,30 @@ export function extractJsonArray(text: string): unknown[] {
   return parsed;
 }
 
-export interface PlannedTask { title: string; description?: string; priority: 'high' | 'medium' | 'low'; }
+export interface PlannedTask {
+  key: string;
+  title: string;
+  description?: string;
+  priority: 'high' | 'medium' | 'low';
+  acceptanceCriteria: string[];
+  dependsOnKeys: string[];
+}
 
+/** Normalizes model output. Keys default to t1..tN; dependencies on unknown keys are dropped. */
 export function toPlannedTasks(items: unknown[]): PlannedTask[] {
-  return items
-    .filter((x: any) => x && typeof x.title === 'string' && x.title.trim())
-    .map((x: any) => ({
-      title: x.title.trim(),
-      description: typeof x.description === 'string' ? x.description.trim() : undefined,
-      priority: ['high', 'medium', 'low'].includes(x.priority) ? x.priority : 'medium',
-    }));
+  const valid = items.filter((x: any) => x && typeof x.title === 'string' && x.title.trim()) as any[];
+  const out = valid.map((x, i) => ({
+    key: typeof x.key === 'string' && x.key.trim() ? x.key.trim() : `t${i + 1}`,
+    title: x.title.trim(),
+    description: typeof x.description === 'string' ? x.description.trim() : undefined,
+    priority: (['high', 'medium', 'low'].includes(x.priority) ? x.priority : 'medium') as PlannedTask['priority'],
+    acceptanceCriteria: Array.isArray(x.acceptanceCriteria)
+      ? x.acceptanceCriteria.filter((c: unknown) => typeof c === 'string' && c.trim()).map((c: string) => c.trim()) : [],
+    dependsOnKeys: (Array.isArray(x.dependsOn) ? x.dependsOn.filter((d: unknown) => typeof d === 'string') : []) as string[],
+  }));
+  const keys = new Set(out.map(p => p.key));
+  for (const p of out) p.dependsOnKeys = p.dependsOnKeys.filter(k => keys.has(k) && k !== p.key);
+  return out;
 }
 
 export interface TodoHit { line: number; tag: 'TODO' | 'FIXME'; text: string; }
