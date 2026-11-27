@@ -52,7 +52,7 @@ const rejects = async (p) => { try { await p; return undefined; } catch (e) { re
     const p = spawn(claude, [
       '-p', prompt, '--model', 'sonnet', '--output-format', 'json', '--max-budget-usd', '1',
       '--mcp-config', files.mcpConfigFile, '--strict-mcp-config', '--settings', files.settingsFile,
-      '--allowedTools', `mcp__${MCP_NAME}`, 'Read', 'Edit', 'Write', 'Glob', 'Grep',
+      '--allowedTools', `mcp__${MCP_NAME}`, 'Read', 'Edit', 'Write', 'Glob', 'Grep', 'Bash(node:*)',
     ], { cwd: repo, stdio: ['ignore', 'pipe', 'pipe'] });
     let out = '', err = '';
     p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);

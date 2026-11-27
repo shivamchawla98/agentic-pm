@@ -158,9 +158,27 @@ export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean
     }
   }
   const current = (await run('git', ['branch', '--show-current'], repo, 10_000)).stdout.trim() || 'HEAD';
-  const ok = await vscode.window.showWarningMessage(
-    `Merge ${task.branch} into ${current}?`, { modal: true, detail: 'This is a local merge. Nothing is pushed.' }, 'Merge');
-  if (ok !== 'Merge') return false;
+  if (task.prUrl && /\/pull\/\d+/.test(task.prUrl)) {
+    // A PR is open: merge it there, so GitHub (and the issue it closes) agree with the ledger.
+    const how = await vscode.window.showWarningMessage(
+      `Merge the pull request for ${task.branch}?`,
+      { modal: true, detail: `${task.prUrl}\n\n"Merge on GitHub" merges the PR (a merge commit) and fast-forwards ${current}. "Merge locally" leaves the PR open.` },
+      'Merge on GitHub', 'Merge locally');
+    if (!how) return false;
+    if (how === 'Merge on GitHub') {
+      const m = await run('gh', ['pr', 'merge', task.prUrl, '--merge'], repo, 120_000);
+      if (m.code !== 0) { vscode.window.showErrorMessage(`Agentic PM: GitHub did not merge the PR. ${(m.stderr || m.stdout).slice(0, 300)}`); return false; }
+      await store.addLog(task.id, `Merged pull request ${task.prUrl} on GitHub`);
+      const pull = await run('git', ['pull', '--ff-only'], repo, 120_000);
+      if (pull.code !== 0) vscode.window.showWarningMessage(`Agentic PM: the PR is merged, but ${current} could not fast-forward. Pull it yourself. ${pull.stderr.slice(0, 200)}`);
+      else await store.addLog(task.id, `Fast-forwarded ${current} from origin`);
+      return true;
+    }
+  } else {
+    const ok = await vscode.window.showWarningMessage(
+      `Merge ${task.branch} into ${current}?`, { modal: true, detail: 'This is a local merge. Nothing is pushed.' }, 'Merge');
+    if (ok !== 'Merge') return false;
+  }
   const res = await run('git', ['merge', '--no-ff', '-m', `Merge ${task.branch}: ${task.title}`, task.branch], repo, 60_000);
   if (res.code !== 0) {
     vscode.window.showErrorMessage(`Agentic PM: merge did not complete (conflicts?). Resolve in Source Control. ${res.stderr.slice(0, 200)}`);

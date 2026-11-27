@@ -34,7 +34,7 @@ export async function importIssues(store: TaskStore) {
     priority: i.labels.some(l => /bug|urgent|p0|p1|critical/i.test(l.name)) ? 'high' as const : 'medium' as const,
     source: { type: 'github' as const, number: i.number, url: i.url },
   })));
-  vscode.window.showInformationMessage(`Agentic PM: imported ${picks.length} issues.`);
+  vscode.window.showInformationMessage(`Agentic PM: imported ${picks.length} issue${picks.length === 1 ? "" : "s"}.`);
 }
 
 export function openIssue(task: Task) {

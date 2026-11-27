@@ -37,9 +37,9 @@ async function ledgerWithRun(agent, extra = {}) {
 test('claudeArgs: interactive keeps the prompt last; headless adds stream-json, budget and turns', () => {
   const base = { model: 'sonnet', mcpConfigFile: '/m.json', settingsFile: '/s.json', prompt: 'go' };
   const i = agents.claudeArgs(base);
-  assert.deepEqual(i, ['--model', 'sonnet', '--mcp-config', '/m.json', '--settings', '/s.json', '--allowedTools', 'mcp__agentic-pm', 'go']);
+  assert.deepEqual(i, ['--model', 'sonnet', '--mcp-config', '/m.json', '--settings', '/s.json', '--allowedTools', 'mcp__agentic-pm', '--', 'go']);
   const h = agents.claudeArgs({ ...base, headless: true, resume: 's1', maxBudgetUsd: 0.333, maxTurns: 7, permissionMode: 'acceptEdits', allowedTools: ['Bash(npm test:*)'] });
-  assert.deepEqual(h.slice(-2), ['-p', 'go']);
+  assert.deepEqual(h.slice(-3), ['-p', '--', 'go']);
   for (const [flag, val] of [['--resume', 's1'], ['--output-format', 'stream-json'], ['--max-budget-usd', '0.33'], ['--max-turns', '7'], ['--permission-mode', 'acceptEdits']]) {
     assert.equal(h[h.indexOf(flag) + 1], val, flag);
   }
@@ -340,4 +340,10 @@ test('server: /otel/v1/metrics needs the token and reaches the handler; logs are
     assert.equal(oe.OTEL_EXPORTER_OTLP_METRICS_ENDPOINT, base + '/v1/metrics');
     assert.equal(oe.OTEL_EXPORTER_OTLP_METRICS_TEMPORALITY_PREFERENCE, 'delta');
   } finally { await mcp.close(); }
+});
+
+test('agent processes do not inherit a parent Claude session', () => {
+  const { agentEnv } = require('../out/childEnv.js');
+  const e = agentEnv({ X: '1' }, { PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: 'p', CLAUDE_CODE_SESSION_ID: 's', CLAUDE_CODE_USE_BEDROCK: '1' });
+  assert.deepEqual(e, { PATH: '/bin', CLAUDE_CODE_USE_BEDROCK: '1', X: '1' });
 });

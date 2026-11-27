@@ -5,6 +5,7 @@ import { TaskStore } from './store';
 import { Task, newId, AgentId } from './schema';
 import { blockers } from './graph';
 import { claudeBin, claudeModel, run } from './proc';
+import { terminalEnv } from './childEnv';
 import { writeAgentFiles, claudeCommand, contextualPrompt, buildPrompt, feedbackPrompt, shq } from './context';
 import { headCommit } from './evidence';
 import { RunningMcp } from './mcpServer';
@@ -198,7 +199,7 @@ export async function launchAgent(store: TaskStore, task: Task, opts: LaunchOpti
     const command = agentId === 'claude'
       ? claudeCommand(bin, model ?? claudeModel(), files, fresh, undefined, { resume, prompt })
       : [bin, ...codexArgs({ model, cwd: opts.cwd, mcpUrl: mcp.url, prompt, resume, addDirs, sandbox: codexSandbox })].map(shq).join(' ');
-    const term = vscode.window.createTerminal({ name, cwd: opts.cwd, env: procEnv, iconPath: new vscode.ThemeIcon('hubot') });
+    const term = vscode.window.createTerminal({ name, cwd: opts.cwd, env: terminalEnv(procEnv), iconPath: new vscode.ThemeIcon('hubot') });
     stopFn = () => term.dispose();
     live.set(runId, { taskId: task.id, runId, tracker, stop: () => stopFn(), terminal: term });
     const sub = vscode.window.onDidCloseTerminal(t => {

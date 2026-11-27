@@ -89,9 +89,10 @@ export function claudeArgs(a: ClaudeArgs): string[] {
     if (a.permissionMode) args.push('--permission-mode', a.permissionMode);
     if (typeof a.maxBudgetUsd === 'number') args.push('--max-budget-usd', String(Math.max(0.01, +a.maxBudgetUsd.toFixed(2))));
     if (typeof a.maxTurns === 'number') args.push('--max-turns', String(a.maxTurns));
-    args.push('-p', a.prompt);
+    args.push('-p', '--', a.prompt);
   } else {
-    args.push(a.prompt);
+    // "--" ends the options: --allowedTools takes several values and would otherwise swallow the prompt.
+    args.push('--', a.prompt);
   }
   return args;
 }

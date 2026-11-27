@@ -3,6 +3,7 @@
 // initialize → session/new (with the board's MCP server) → session/prompt, while the agent streams
 // session/update notifications and may ask session/request_permission.
 import { ChildProcess, spawn } from 'child_process';
+import { agentEnv } from './childEnv';
 import { AgentEvent, MCP_NAME } from './agents';
 
 export const ACP_PROTOCOL_VERSION = 1;
@@ -45,7 +46,7 @@ export function defaultPermission(req: PermissionRequest): string | undefined {
 }
 
 export function startAcp(o: AcpRunOptions): AcpRun {
-  const child = spawn(o.command, o.args ?? [], { cwd: o.cwd, env: { ...process.env, ...o.env }, stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+  const child = spawn(o.command, o.args ?? [], { cwd: o.cwd, env: agentEnv(o.env), stdio: ['pipe', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   let nextId = 1;
   const pending = new Map<number, { resolve: (v: any) => void; reject: (e: Error) => void }>();
   let message = '';

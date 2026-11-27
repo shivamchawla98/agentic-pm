@@ -52,10 +52,27 @@ const inside = (child: string, parent: string) => {
   return rel === '' || (!rel.startsWith('..') && !path.isAbsolute(rel));
 };
 
+/**
+ * Resolves symlinks in the longest existing prefix of `p` (the file itself may not exist yet). Agents report
+ * real paths (macOS: /private/var/… for /var/…), so both sides must be compared in the same form.
+ */
+export function realish(p: string): string {
+  let head = path.resolve(p);
+  const tail: string[] = [];
+  for (;;) {
+    try { return path.join(fs.realpathSync.native(head), ...tail.reverse()); } catch { /* not there yet */ }
+    const up = path.dirname(head);
+    if (up === head) return path.resolve(p);
+    tail.push(path.basename(head));
+    head = up;
+  }
+}
+
 /** Why this tool call must be refused, or undefined to allow it. */
-export function protectedReason(task: Task, cwd: string, root: string, toolInput: any): string | undefined {
+export function protectedReason(task: Task, cwdIn: string, rootIn: string, toolInput: any): string | undefined {
+  const cwd = realish(cwdIn), root = realish(rootIn);
   for (const raw of targetPaths(toolInput)) {
-    const abs = path.resolve(cwd, raw);
+    const abs = realish(path.resolve(cwdIn, raw));
     for (const base of [cwd, root]) {
       if (inside(abs, path.join(base, BOOKKEEPING_DIR))) {
         return `${raw} is Agentic PM bookkeeping. Do not edit it; use the agentic-pm MCP tools (get_task, report_progress, add_memory, request_review).`;

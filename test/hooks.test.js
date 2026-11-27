@@ -141,5 +141,13 @@ test('protectedReason: notebook paths, paths outside the task are ignored', () =
   assert.match(protectedReason(task, '/w', '/root', { notebook_path: '/w/nb/a.ipynb' }), /protected/);
   assert.equal(protectedReason(task, '/w', '/root', { file_path: '/elsewhere/a.ipynb' }), undefined);
   assert.match(protectedReason(task, '/w', '/root', { file_path: '/root/.agentic-pm/tasks.json' }), /bookkeeping/, 'main ledger protected from worktree agents');
+  // Agents report real paths; the run may have recorded a symlinked one (macOS /var → /private/var).
+  const real = fs.mkdtempSync(path.join(os.tmpdir(), 'apm-real-'));
+  const link = real + '-link';
+  fs.symlinkSync(real, link);
+  const t2 = { id: 't', protectedPaths: ['test/**'] };
+  assert.match(protectedReason(t2, link, link, { file_path: path.join(fs.realpathSync(real), 'test/a.test.js') }), /test\/a\.test\.js is protected/);
+  assert.match(protectedReason(t2, real, real, { file_path: path.join(link, 'test/new/b.test.js') }), /protected/, 'symlinked target, file not created yet');
+  assert.match(protectedReason(t2, link, link, { file_path: path.join(fs.realpathSync(real), '.agentic-pm/tasks.json') }), /bookkeeping/);
   assert.deepEqual(transcriptUsage(''), { input: 0, output: 0, cacheRead: 0, cacheWrite: 0 });
 });

@@ -2,6 +2,7 @@
 // A run's process emits lines → adapter parser → AgentEvent → run tracker, which keeps the run record
 // (session, tokens, cost, outcome), enforces the task budget, and sets status for agents without hooks.
 import * as fs from 'fs';
+import { agentEnv } from './childEnv';
 import { spawn } from 'child_process';
 import { Ledger } from './ledger';
 import { AgentEvent, ADAPTERS, AdapterInfo } from './agents';
@@ -18,7 +19,7 @@ export function startLineAgent(o: {
   parse: (line: string) => AgentEvent[]; onEvent: (e: AgentEvent) => void;
   onRaw?: (line: string) => void; onStderr?: (s: string) => void;
 }): StartedProcess {
-  const child = spawn(o.bin, o.args, { cwd: o.cwd, env: { ...process.env, ...o.env }, stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
+  const child = spawn(o.bin, o.args, { cwd: o.cwd, env: agentEnv(o.env), stdio: ['ignore', 'pipe', 'pipe'], detached: process.platform !== 'win32' });
   let buf = '';
   let fatal: string | undefined;
   let ended: AgentEvent | undefined;
