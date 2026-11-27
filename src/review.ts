@@ -10,7 +10,7 @@ import {
   gate, verify, isFresh, changedFiles, diffSince, headCommit, git, taskCwd, taskBase, protectedViolations,
 } from './evidence';
 import { launchAgent } from './agent';
-import { feedbackPrompt } from './context';
+import { taskVars } from './env';
 import { mergeBranch, removeAgent, worktreeInstructions } from './worktrees';
 import { reviewHtml } from './reviewHtml';
 
@@ -50,7 +50,7 @@ export async function verifyTask(store: TaskStore, task: Task, opts: { by?: stri
     const base = await baseFor(t, root, cwd);
     const res = await vscode.window.withProgress(
       { location: vscode.ProgressLocation.Notification, title: `Verifying "${t.title}"` },
-      p => verify(t, cwd, { by: opts.by ?? 'user', baseCommit: base, onProgress: m => p.report({ message: m }) }));
+      p => verify(t, cwd, { by: opts.by ?? 'user', baseCommit: base, env: taskVars(t), onProgress: m => p.report({ message: m }) }));
     fs.mkdirSync(path.dirname(verificationFile(root, t.id)), { recursive: true });
     fs.writeFileSync(verificationFile(root, t.id), JSON.stringify({ at: res.verification.at, outputs: res.outputs }, null, 2));
     await store.ledger.setVerification(t.id, res.verification);
@@ -139,7 +139,9 @@ export async function requestChanges(store: TaskStore, task: Task, feedback: str
   await launchAgent(store, t, {
     cwd,
     resume: last?.sessionId,
-    prompt: feedbackPrompt(t, feedback),
+    // A session can only be resumed by the agent that created it.
+    agent: last && last.agent !== 'manual' ? last.agent : undefined,
+    feedback,
     extra: cwd !== root && t.branch ? worktreeInstructions(t.branch) : undefined,
   });
 }

@@ -2,7 +2,7 @@
   "name": "agentic-pm",
   "displayName": "Agentic PM",
   "description": "Project management with agents, inside the editor",
-  "version": "0.3.0",
+  "version": "0.4.0",
   "publisher": "shivamchawla98",
   "engines": {
     "vscode": "^1.101.0"
@@ -230,6 +230,18 @@
         "title": "Accept Task (gated Done, merges isolated branch)",
         "category": "Agentic PM",
         "icon": "$(check-all)"
+      },
+      {
+        "command": "agenticPm.runAgentWith",
+        "title": "Run Agent With\u2026 (Claude, Codex, ACP)",
+        "category": "Agentic PM",
+        "icon": "$(hubot)"
+      },
+      {
+        "command": "agenticPm.stopAgent",
+        "title": "Stop Running Agent",
+        "category": "Agentic PM",
+        "icon": "$(debug-stop)"
       }
     ],
     "menus": {
@@ -425,6 +437,21 @@
           "command": "agenticPm.verifyTask",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/",
           "group": "1_work@6"
+        },
+        {
+          "command": "agenticPm.stopAgent",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(running|needs_input)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticPm.runAgentWith",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(backlog|ready|failed|needs_input|review)/",
+          "group": "1_work@4"
+        },
+        {
+          "command": "agenticPm.stopAgent",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(running|needs_input)/",
+          "group": "1_work@7"
         }
       ],
       "commandPalette": [
@@ -475,6 +502,108 @@
           "type": "boolean",
           "default": true,
           "description": "Show an OS notification when an agent needs input or a task is ready for review while the editor is in the background."
+        },
+        "agenticPm.defaultAgent": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "acp"
+          ],
+          "default": "claude",
+          "description": "Agent used for tasks that do not name one (task form \u2192 Agent)."
+        },
+        "agenticPm.agentMode": {
+          "type": "string",
+          "enum": [
+            "terminal",
+            "headless"
+          ],
+          "default": "terminal",
+          "enumDescriptions": [
+            "Interactive CLI in a terminal: you can talk to the agent.",
+            "The extension runs the agent and shows its events; status, cost and budget come from structured output. ACP agents always run this way."
+          ],
+          "description": "How Claude Code and Codex runs are started."
+        },
+        "agenticPm.codexPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the codex CLI. Empty = look in PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin."
+        },
+        "agenticPm.codexModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model passed to codex -m. Empty = your Codex config default."
+        },
+        "agenticPm.codexSandbox": {
+          "type": "string",
+          "enum": [
+            "read-only",
+            "workspace-write",
+            "danger-full-access"
+          ],
+          "default": "workspace-write",
+          "description": "Codex sandbox for agent runs. workspace-write lets it edit the task folder (and commit in a worktree) without network access."
+        },
+        "agenticPm.acpCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Command that starts an Agent Client Protocol agent on stdio, e.g. \"gemini\" (with args [\"--experimental-acp\"]) or \"npx\"."
+        },
+        "agenticPm.acpArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Arguments for agenticPm.acpCommand."
+        },
+        "agenticPm.headlessPermissionMode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "acceptEdits",
+            "plan",
+            "bypassPermissions"
+          ],
+          "default": "acceptEdits",
+          "description": "Claude permission mode for headless runs. acceptEdits allows file edits; shell commands still need agenticPm.allowedTools."
+        },
+        "agenticPm.allowedTools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra Claude tools allowed without asking in agent runs, e.g. `Bash(npm test:*)`. The board's MCP tools are always allowed."
+        },
+        "agenticPm.provisionEnv": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Give each task its own port block, `COMPOSE_PROJECT_NAME` and database name, write `.env.agentic`, and run `.agentic-pm/setup.sh` before the agent starts (`.agentic-pm/teardown.sh` when the task finishes or its worktree is removed)."
+        },
+        "agenticPm.portBase": {
+          "type": "number",
+          "default": 4100,
+          "description": "First port of the per-task port blocks."
+        },
+        "agenticPm.portsPerTask": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Ports reserved per task (PORT, PORT_1, \u2026)."
+        },
+        "agenticPm.telemetry": {
+          "type": "boolean",
+          "default": true,
+          "description": "Have Claude Code send its cost/token metrics (OpenTelemetry) to this window, so terminal runs show live cost. Nothing leaves your machine."
+        },
+        "agenticPm.prices": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "USD per million tokens for agents that report tokens but not cost (Codex, ACP), keyed by model prefix, e.g. `{\"gpt-5.5\": {\"input\": 1.25, \"cachedInput\": 0.125, \"output\": 10}}`. Costs from these are shown as estimates (~)."
         }
       }
     },
@@ -490,7 +619,7 @@
     "watch": "tsc -watch -p ./",
     "test": "tsc -p ./ && node --test test/*.test.js",
     "test:browser": "tsc -p ./ && node test/board.browser.js && node test/taskForm.browser.js && node test/review.browser.js",
-    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js && node e2e/evidence.e2e.js"
+    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js && node e2e/evidence.e2e.js && node e2e/adapters.e2e.js"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",

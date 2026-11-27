@@ -99,6 +99,7 @@ export interface Task {
   runs: RunRecord[];
   verification?: Verification;
   doneOverride?: DoneOverride;
+  env?: TaskEnv;
 }
 
 /** One agent attempt at a task (PRD R12). Event detail lives in .agentic-pm/runs/<task>/<run>.events.jsonl. */
@@ -118,7 +119,26 @@ export interface RunRecord {
   sessionId?: string;
   transcriptPath?: string;
   costUsd?: number;
+  /** reported = the agent's own total (Claude result), otel = Claude telemetry, estimate = tokens × configured price. */
+  costSource?: CostSource;
   tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  turns?: number;
+  /** terminal = interactive CLI in a VS Code terminal; headless = structured events parsed by the extension. */
+  mode?: 'terminal' | 'headless';
+}
+
+export type CostSource = 'reported' | 'otel' | 'estimate';
+
+/** Per-task runtime environment (PRD R5): a port block and names unique to the task, so parallel runs don't collide. */
+export interface TaskEnv {
+  slot: number;
+  portBase: number;
+  portCount: number;
+  composeProject: string;
+  dbName: string;
+  /** Directory the env file was written to and setup ran in. */
+  cwd?: string;
+  setupAt?: string;
 }
 
 export interface CheckResult {
@@ -220,6 +240,7 @@ export function normalizeTask(raw: any): Task {
     verification: raw?.verification && str(raw.verification.fingerprint) && Array.isArray(raw.verification.checks)
       ? raw.verification : undefined,
     doneOverride: raw?.doneOverride && str(raw.doneOverride.reason) ? raw.doneOverride : undefined,
+    env: raw?.env && Number.isInteger(raw.env.slot) && Number.isInteger(raw.env.portBase) && str(raw.env.composeProject) ? raw.env : undefined,
   };
 }
 

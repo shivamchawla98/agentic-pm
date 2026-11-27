@@ -4,9 +4,8 @@ import * as path from 'path';
 import { Task, STATUS_LABEL } from './schema';
 import { byId } from './graph';
 import { hookSettings, shq } from './hooks';
-export { shq };
-
-export const MCP_NAME = 'agentic-pm';
+import { MCP_NAME, claudeArgs } from './agents';
+export { shq, MCP_NAME };
 
 /** Markdown an agent receives at session start, resume and after compaction. */
 export function renderTaskContext(task: Task, tasks: Task[]): string {
@@ -108,14 +107,18 @@ export function ensureGitignore(base: string) {
  * (used for "Request changes") and `prompt` replaces the default task prompt.
  */
 export function claudeCommand(bin: string, model: string, files: AgentFiles, task: Task, extra?: string, opts: { resume?: string; prompt?: string } = {}): string {
-  return [
-    shq(bin), '--model', shq(model),
-    ...(opts.resume ? ['--resume', shq(opts.resume)] : []),
-    '--mcp-config', shq(files.mcpConfigFile),
-    '--settings', shq(files.settingsFile),
-    '--allowedTools', shq(`mcp__${MCP_NAME}`),
-    shq((opts.prompt ?? buildPrompt(task)) + (extra ? ' ' + extra : '')),
-  ].join(' ');
+  return [bin, ...claudeArgs({
+    model, mcpConfigFile: files.mcpConfigFile, settingsFile: files.settingsFile, resume: opts.resume,
+    prompt: (opts.prompt ?? buildPrompt(task)) + (extra ? ' ' + extra : ''),
+  })].map(shq).join(' ');
+}
+
+/**
+ * Prompt for agents without a SessionStart hook (Codex, ACP): the task context is part of the prompt itself,
+ * followed by the instruction (or review feedback) and any extra rules.
+ */
+export function contextualPrompt(task: Task, tasks: Task[], instruction: string, extra?: string): string {
+  return [renderTaskContext(task, tasks).trim(), '---', instruction + (extra ? ' ' + extra : '')].join('\n\n');
 }
 
 export function feedbackPrompt(task: Task, feedback: string): string {

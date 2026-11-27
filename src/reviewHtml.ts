@@ -26,6 +26,7 @@ export function reviewHtml(cspSource: string, nonce: string): string {
   .crit .ev { grid-column: 2 / 4; opacity: .8; font-size: .92em; white-space: pre-wrap; }
   .met { color: var(--vscode-testing-iconPassed, #73c991); }
   .unmet { color: var(--vscode-testing-iconFailed, #f14c4c); }
+  .muted { opacity: .7; font-weight: normal; font-size: .85em; }
   .pending { opacity: .6; }
   .check { margin: 4px 0; }
   .check summary { cursor: pointer; }
@@ -57,6 +58,7 @@ export function reviewHtml(cspSource: string, nonce: string): string {
     }).join('\\n');
   }
 
+  const SOURCE = { reported: 'reported by the agent', otel: 'from Claude Code telemetry (live)', estimate: 'estimate: tokens × configured price' };
   function fmtTokens(t) { return t ? (t.input + t.cacheRead + t.cacheWrite).toLocaleString() + ' in / ' + t.output.toLocaleString() + ' out' : '—'; }
   function dur(a, b) { if (!a || !b) return ''; const s = Math.round((Date.parse(b) - Date.parse(a)) / 1000); return s < 120 ? s + 's' : Math.round(s / 60) + 'm'; }
 
@@ -126,12 +128,17 @@ export function reviewHtml(cspSource: string, nonce: string): string {
     h.push(D.diff ? '<pre class="diff" id="diff">' + diffHtml(D.diff) + '</pre>' + (D.diffTruncated ? '<div class="pending">Truncated: open in editor for the full diff.</div>' : '')
                   : '<div class="pending">No tracked-file changes since ' + esc(String(D.base).slice(0, 10)) + (D.changed.length ? ' (new files are listed above)' : '') + '.</div>');
 
-    h.push('<h2>Runs (' + t.runs.length + ')</h2>');
+    const spent = t.runs.reduce((a, r) => a + (typeof r.costUsd === 'number' ? r.costUsd : 0), 0);
+    const anyEst = t.runs.some(r => r.costSource === 'estimate');
+    const noCost = t.runs.filter(r => typeof r.costUsd !== 'number' && r.tokens).length;
+    const max = t.budget && t.budget.maxUsd;
+    h.push('<h2>Runs (' + t.runs.length + ')' + (t.runs.length ? ' <span class="muted" id="spend">· ' + (anyEst ? '~' : '') + '$' + spent.toFixed(2) + ' total' + (max ? ' of $' + max + ' budget' : '') +
+      (noCost ? ' · ' + noCost + ' run(s) without a cost (set agenticPm.prices to estimate)' : '') + '</span>' : '') + '</h2>');
     if (t.runs.length) {
       h.push('<table id="runs"><tr><th>Started</th><th>Agent</th><th>Outcome</th><th>Duration</th><th>Tokens</th><th>Cost</th><th></th></tr>' +
         [...t.runs].reverse().map(r => '<tr><td>' + esc(new Date(r.startedAt).toLocaleString()) + '</td><td>' + esc(r.agent + (r.model ? ' / ' + r.model : '')) + '</td>' +
           '<td>' + esc(r.outcome + (r.exitReason ? ' (' + r.exitReason + ')' : '')) + '</td><td>' + dur(r.startedAt, r.endedAt) + '</td><td>' + fmtTokens(r.tokens) + '</td>' +
-          '<td>' + (typeof r.costUsd === 'number' ? '$' + r.costUsd.toFixed(2) : '—') + '</td>' +
+          '<td title="' + esc(SOURCE[r.costSource] || '') + '">' + (typeof r.costUsd === 'number' ? (r.costSource === 'estimate' ? '~' : '') + '$' + r.costUsd.toFixed(2) : '—') + '</td>' +
           '<td>' + (r.transcriptPath ? '<button class="link" data-transcript="' + esc(r.id) + '">transcript</button>' : '') + '</td></tr>').join('') + '</table>');
     } else h.push('<div class="pending">No agent runs yet.</div>');
 

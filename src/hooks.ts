@@ -201,12 +201,12 @@ export async function handleHook(ctx: HookContext, q: { task: string; run: strin
       const tp = payload.transcript_path ?? run.transcriptPath;
       try { if (tp && fs.existsSync(tp)) tokens = transcriptUsage(fs.readFileSync(tp, 'utf8')); } catch { /* unreadable transcript */ }
       const status = ledger.get(task.id)!.status;
-      if (current && ACTIVE.includes(status)) {
+      if (current && ACTIVE.includes(status) && run.exitReason !== 'stopped') {
         await move('failed', `Agent session ended (${payload.reason ?? 'unknown'}) before requesting review`);
       }
       await ledger.updateRun(task.id, run.id, {
         endedAt: new Date().toISOString(),
-        exitReason: typeof payload.reason === 'string' ? payload.reason : undefined,
+        exitReason: run.exitReason === 'stopped' ? 'stopped' : typeof payload.reason === 'string' ? payload.reason : undefined,
         outcome: current ? outcomeOf(ledger.get(task.id)!.status) : 'ended',
         ...(tokens ? { tokens } : {}),
       });

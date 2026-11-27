@@ -91,6 +91,11 @@ export function boardHtml(cspSource: string, nonce: string): string {
     const g = GATES[t.id];
     if (t.status === 'review' && g && g.required) tags.push(g.ok ? '✅ ready to accept' : '⚠ ' + g.reasons.length + ' to resolve');
     if (t.doneOverride) tags.push('override');
+    const runs = t.runs || [];
+    const spent = runs.reduce((a, r) => a + (typeof r.costUsd === 'number' ? r.costUsd : 0), 0);
+    const est = runs.some(r => r.costSource === 'estimate');
+    const max = t.budget && t.budget.maxUsd;
+    if (runs.some(r => typeof r.costUsd === 'number') || max) tags.push((est ? '~' : '') + '$' + spent.toFixed(2) + (max ? ' / $' + max : '') + (max && spent >= max ? ' ⛔' : ''));
     if (t.priority !== 'medium') tags.push(t.priority);
     if (t.source && t.source.type === 'github') tags.push('#' + t.source.number);
     if (t.source && t.source.type === 'todo') tags.push('TODO');

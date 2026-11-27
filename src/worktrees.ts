@@ -6,6 +6,8 @@ import { Task, STATUS_LABEL, STATUS_ICON } from './schema';
 import { run } from './proc';
 import { slugify } from './util';
 import { launchAgent } from './agent';
+import { AdapterInfo } from './agents';
+import { teardown } from './env';
 import { readyQueue } from './graph';
 
 /**
@@ -18,7 +20,7 @@ async function repoRoot(cwd: string): Promise<string | undefined> {
   return r.code === 0 ? r.stdout.trim() : undefined;
 }
 
-export async function runAgentIsolated(store: TaskStore, task: Task, opts: { quiet?: boolean } = {}) {
+export async function runAgentIsolated(store: TaskStore, task: Task, opts: { quiet?: boolean; agent?: AdapterInfo['id'] } = {}) {
   const root = store.root?.fsPath;
   if (!root) return;
   const repo = await repoRoot(root);
@@ -45,6 +47,7 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
     cwd: wt,
     extra: worktreeInstructions(branch),
     preserveFocus: opts.quiet,
+    agent: opts.agent,
   });
 }
 
@@ -186,6 +189,7 @@ export async function removeAgent(store: TaskStore, task: Task, opts: { skipConf
   } else {
     await run('git', ['worktree', 'prune'], root, 10_000);
   }
+  await releaseEnv(store, store.get(task.id)!);
   await store.update(task.id, { worktree: undefined });
 }
 
@@ -193,4 +197,13 @@ export async function openAgentWindow(task: Task) {
   if (task.worktree && fs.existsSync(task.worktree)) {
     await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(task.worktree), { forceNewWindow: true });
   }
+}
+
+/** Runs the project's teardown script for the task's environment and frees its port block (PRD R5). */
+export async function releaseEnv(store: TaskStore, task: Task) {
+  const root = store.root?.fsPath;
+  if (!root || !task.env) return;
+  const res = await teardown(root, task);
+  if (res.ran) await store.addLog(task.id, `Teardown script ${res.code === 0 ? 'ran' : `failed (exit ${res.code})`}`);
+  await store.update(task.id, { env: undefined });
 }

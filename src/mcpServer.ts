@@ -127,8 +127,10 @@ function buildServer(ledger: Ledger, agentName: string): McpServer {
 /** Starts the MCP server on 127.0.0.1 (random port). Every request must carry the bearer token. */
 /** Claude Code hook events POSTed to /hook?task=…&run=…; the returned object is the hook's stdout JSON. */
 export type HookHandler = (q: { task: string; run: string }, payload: any) => Promise<object>;
+/** OTLP/HTTP JSON metrics POSTed by Claude Code to /otel/v1/metrics (PRD R17). */
+export type OtelHandler = (body: any) => Promise<void>;
 
-export async function startMcpServer(ledger: Ledger, opts: { port?: number; token?: string; agentName?: string; onHook?: HookHandler } = {}): Promise<RunningMcp> {
+export async function startMcpServer(ledger: Ledger, opts: { port?: number; token?: string; agentName?: string; onHook?: HookHandler; onOtel?: OtelHandler } = {}): Promise<RunningMcp> {
   const token = opts.token ?? randomBytes(24).toString('hex');
   const expected = Buffer.from(`Bearer ${token}`);
 
@@ -138,7 +140,8 @@ export async function startMcpServer(ledger: Ledger, opts: { port?: number; toke
       res.writeHead(401).end('unauthorized'); return;
     }
     const url = new URL(req.url ?? '/', 'http://127.0.0.1');
-    if (url.pathname !== '/mcp' && !(url.pathname === '/hook' && opts.onHook)) { res.writeHead(404).end(); return; }
+    const otel = url.pathname.startsWith('/otel/') && !!opts.onOtel;
+    if (url.pathname !== '/mcp' && !(url.pathname === '/hook' && opts.onHook) && !otel) { res.writeHead(404).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
 
     let body: unknown;
@@ -147,6 +150,12 @@ export async function startMcpServer(ledger: Ledger, opts: { port?: number; toke
       for await (const c of req) chunks.push(c as Buffer);
       body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null');
     } catch { res.writeHead(400).end('bad json'); return; }
+
+    if (otel) {
+      if (url.pathname === '/otel/v1/metrics') { try { await opts.onOtel!(body); } catch { /* telemetry is best effort */ } }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+      return;
+    }
 
     if (url.pathname === '/hook') {
       let out: object = {};

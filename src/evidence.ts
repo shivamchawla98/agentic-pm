@@ -9,6 +9,8 @@ import { Task, Verification, CheckResult, AcceptanceCriterion } from './schema';
 
 /** Agentic PM's own bookkeeping. Never counted as an agent change; agents may not edit it directly. */
 export const BOOKKEEPING_DIR = '.agentic-pm';
+/** Generated per-task env file (PRD R5); never part of the agent's diff. */
+export const ENV_FILE = '.env.agentic';
 
 // ---------- globs ----------
 
@@ -117,20 +119,20 @@ export function git(args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promi
   });
 }
 
-const EXCLUDE = `:(exclude)${BOOKKEEPING_DIR}`;
+const EXCLUDES = [`:(exclude)${BOOKKEEPING_DIR}`, `:(exclude)${ENV_FILE}`];
 
 /** Files changed since `base` (committed, uncommitted, untracked), excluding Agentic PM bookkeeping. */
 export async function changedFiles(cwd: string, base = 'HEAD'): Promise<string[]> {
-  const tracked = await git(['diff', '--name-only', '--relative', '--no-renames', base, '--', '.', EXCLUDE], cwd);
+  const tracked = await git(['diff', '--name-only', '--relative', '--no-renames', base, '--', '.', ...EXCLUDES], cwd);
   if (tracked.code !== 0) throw new Error(`git diff failed: ${tracked.stderr.trim()}`);
-  const untracked = await git(['ls-files', '--others', '--exclude-standard', '--', '.', EXCLUDE], cwd);
+  const untracked = await git(['ls-files', '--others', '--exclude-standard', '--', '.', ...EXCLUDES], cwd);
   const all = [...tracked.stdout.split('\n'), ...untracked.stdout.split('\n')].map(s => s.trim()).filter(Boolean);
   return [...new Set(all)].sort();
 }
 
 /** The full diff since `base` for review (tracked files only; untracked files are listed separately). */
 export async function diffSince(cwd: string, base = 'HEAD'): Promise<string> {
-  const r = await git(['diff', '--no-color', '--relative', base, '--', '.', EXCLUDE], cwd);
+  const r = await git(['diff', '--no-color', '--relative', base, '--', '.', ...EXCLUDES], cwd);
   return r.code === 0 ? r.stdout : '';
 }
 
@@ -155,7 +157,7 @@ export async function fingerprint(cwd: string): Promise<string> {
     }
     const add = await git(['add', '-A', '--', '.'], cwd, env);
     if (add.code !== 0) throw new Error(`git add failed: ${add.stderr.trim()}`);
-    await git(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', BOOKKEEPING_DIR], cwd, env);
+    await git(['rm', '-r', '-q', '--cached', '--ignore-unmatch', '--', BOOKKEEPING_DIR, ENV_FILE], cwd, env);
     const tree = await git(['write-tree'], cwd, env);
     if (tree.code !== 0) throw new Error(`git write-tree failed: ${tree.stderr.trim()}`);
     return tree.stdout.trim();
@@ -170,10 +172,10 @@ export interface CheckRun { result: CheckResult; output: string; }
 const MAX_OUTPUT = 64 * 1024;
 
 /** Runs one shell command. CI=true keeps test runners out of watch mode. Output keeps the last 64 KB. */
-export function runCheck(command: string, cwd: string, timeoutMs = 10 * 60_000): Promise<CheckRun> {
+export function runCheck(command: string, cwd: string, timeoutMs = 10 * 60_000, env: Record<string, string> = {}): Promise<CheckRun> {
   return new Promise(resolve => {
     const started = Date.now();
-    const p = spawn(command, { cwd, shell: true, detached: process.platform !== 'win32', env: { ...process.env, CI: 'true', FORCE_COLOR: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
+    const p = spawn(command, { cwd, shell: true, detached: process.platform !== 'win32', env: { ...process.env, ...env, CI: 'true', FORCE_COLOR: '0' }, stdio: ['ignore', 'pipe', 'pipe'] });
     let output = '';
     let timedOut = false;
     const add = (d: Buffer) => { output += d.toString(); if (output.length > MAX_OUTPUT * 2) output = output.slice(-MAX_OUTPUT); };
@@ -199,12 +201,12 @@ export function runCheck(command: string, cwd: string, timeoutMs = 10 * 60_000):
 export interface VerifyResult { verification: Verification; outputs: { command: string; output: string }[]; }
 
 /** Runs every check (all of them, so the reviewer sees each result) and the protected-path diff check. */
-export async function verify(task: Task, cwd: string, opts: { by: string; baseCommit?: string; timeoutMs?: number; onProgress?: (msg: string) => void }): Promise<VerifyResult> {
+export async function verify(task: Task, cwd: string, opts: { by: string; baseCommit?: string; timeoutMs?: number; onProgress?: (msg: string) => void; env?: Record<string, string> }): Promise<VerifyResult> {
   const outputs: VerifyResult['outputs'] = [];
   const checks: CheckResult[] = [];
   for (const [i, command] of task.checks.entries()) {
     opts.onProgress?.(`${command} (${i + 1}/${task.checks.length})`);
-    const r = await runCheck(command, cwd, opts.timeoutMs);
+    const r = await runCheck(command, cwd, opts.timeoutMs, opts.env);
     checks.push(r.result);
     outputs.push({ command, output: r.output });
   }

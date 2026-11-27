@@ -1,8 +1,33 @@
 # Agentic PM
 
-Project management inside the editor, where tasks can be handed to an AI agent (Claude Code).
+Project management inside the editor, where tasks can be handed to an AI agent (Claude Code, Codex, or any ACP agent).
 Tasks live in `.agentic-pm/tasks.json` in your workspace, so humans, the extension, and agents all
 read and write the same file.
+
+## Milestone 3 — any agent, any environment (v0.4)
+
+- **Agents.** Tasks run on Claude Code, Codex, or any [Agent Client Protocol](https://agentclientprotocol.com) agent
+  (`agenticPm.acpCommand`/`acpArgs`, e.g. Gemini CLI or `claude-agent-acp`). Per-task choice in the task form
+  (Agent), default in `agenticPm.defaultAgent`, one-off with **Run Agent With…**. All three report through the
+  board's MCP server; their output is mapped into one event model that drives status, run records and cost.
+- **Terminal or headless** (`agenticPm.agentMode`). Terminal = the interactive CLI. Headless = the extension runs
+  the agent (`claude -p --output-format stream-json`, `codex exec --json`, ACP) and shows its events in a read-only
+  terminal; **Stop Running Agent** ends it (recorded as stopped, not failed). ACP agents always run headless; their
+  permission requests appear as notifications. Request changes resumes the same agent's session (Claude, Codex).
+- **Per-task environment.** Each task gets a port block (`PORT`, `PORT_1`…; `agenticPm.portBase`/`portsPerTask`),
+  `COMPOSE_PROJECT_NAME` and `APM_DB_NAME`, written to `.env.agentic` (kept out of git and diffs) and passed to the
+  agent, its checks and `.agentic-pm/setup.sh` (run once per worktree before the agent; failure blocks the start).
+  `.agentic-pm/env.template` adds project variables (`DATABASE_URL=postgres://localhost/${APM_DB_NAME}`).
+  `.agentic-pm/teardown.sh` runs, and the ports are freed, when the task is done or its worktree is removed.
+- **Cost.** Per run and per task, on board cards, in the review view and in a status-bar gauge (today / 7 days, plus
+  Claude plan usage when Claude reports it). Sources: the agent's own total (Claude, ACP), Claude Code telemetry
+  sent to this window for live cost of terminal runs (`agenticPm.telemetry`), or tokens × `agenticPm.prices`
+  (shown with `~`). Codex reports tokens only, so its cost is shown only if you set a price.
+- **Budgets.** `budget.maxUsd` is per task across runs: passed to Claude headless as `--max-budget-usd`, enforced by
+  the extension for other headless runs (stopped at the limit), and a "Stop agent" prompt for terminal runs.
+
+Tested with real agents (`e2e/adapters.e2e.js`): Claude and `claude-agent-acp` each fixed the same task in parallel
+worktrees, reported via MCP, and both tasks' servers ran at the same time on their own ports during Verify.
 
 ## Milestone 2 — evidence (v0.3)
 
@@ -99,12 +124,16 @@ The **Agents (isolated)** view shows each one with commits ahead and uncommitted
 ## Requirements
 
 - `claude` CLI (Claude Code) — used headless for planning/reports and interactively for agent runs.
+- Optional: `codex` CLI (logged in), or an ACP agent command.
 - `gh` CLI, logged in — only for GitHub features.
 
 ## Settings
 
 - `agenticPm.model` — model alias for Claude calls (default `sonnet`). Planning/report calls cost roughly $0.10–0.20 each on sonnet; `haiku` is cheaper.
-- `agenticPm.claudePath` — override the `claude` binary location.
+- `agenticPm.claudePath`, `agenticPm.codexPath`, `agenticPm.acpCommand` — agent binaries.
+- `agenticPm.agentMode`, `agenticPm.headlessPermissionMode`, `agenticPm.allowedTools`, `agenticPm.codexSandbox` — how agents run.
+- `agenticPm.provisionEnv`, `agenticPm.portBase`, `agenticPm.portsPerTask` — per-task environments.
+- `agenticPm.telemetry`, `agenticPm.prices` — cost.
 
 ## Develop
 
@@ -120,6 +149,7 @@ npm test          # compiles + unit tests for parsing helpers
 `schema.ts` task schema v2 · `ledger.ts` single writer of tasks.json · `graph.ts` dependencies · `evidence.ts` Done gate,
 Verify, git diff/fingerprint · `hooks.ts` Claude hooks → status/runs/protected paths · `mcpServer.ts` board MCP + hook
 endpoint · `context.ts` per-run agent files · `review.ts`/`reviewHtml.ts` review view · `store.ts` VS Code wrapper · `tree.ts` sidebar ·
-`board.ts` Kanban webview · `agent.ts` · `worktrees.ts` isolated agents + Agents view · `plan.ts` · `todos.ts` ·
+`board.ts` Kanban webview · `agent.ts` launching · `agents.ts` adapters + event model · `acp.ts` ACP client ·
+`runner.ts` headless runs, budgets · `env.ts` per-task environments · `cost.ts` cost/telemetry/quota · `worktrees.ts` isolated agents + Agents view · `plan.ts` · `todos.ts` ·
 `report.ts` · `github.ts` · `integrations.ts` Linear/Asana/Notion clients · `git.ts` · `proc.ts` CLI runner ·
 `util.ts`, `mappers.ts` pure helpers (unit-tested).
