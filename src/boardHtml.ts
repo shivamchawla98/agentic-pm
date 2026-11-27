@@ -99,6 +99,10 @@ export function boardHtml(cspSource: string, nonce: string): string {
     if (t.priority !== 'medium') tags.push(t.priority);
     if (t.source && t.source.type === 'github') tags.push('#' + t.source.number);
     if (t.source && t.source.type === 'todo') tags.push('TODO');
+    if (t.source && t.source.type === 'spec') tags.push(t.source.format + ' ' + t.source.ref);
+    if (t.sync && t.sync.link) tags.push(t.sync.link.number ? '#' + t.sync.link.number : 'linked');
+    if (t.sync && t.sync.conflicts && t.sync.conflicts.length) tags.push('⚠ sync conflict');
+    if (t.prUrl) tags.push('PR');
     if (t.source && t.source.type === 'external') tags.push(t.source.provider);
     if (t.branch) tags.push('⎇ ' + t.branch);
     if (t.worktree) tags.push('isolated');

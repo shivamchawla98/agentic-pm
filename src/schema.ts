@@ -48,7 +48,29 @@ export type TaskSource =
   | { type: 'todo'; file: string; line: number }
   | { type: 'github'; number: number; url: string }
   | { type: 'external'; provider: Provider; id: string; url?: string }
-  | { type: 'subtask'; parentId: string };
+  | { type: 'subtask'; parentId: string }
+  /** Imported from a spec tool's task file (PRD R3); `ref` is the tool's own id (e.g. "1.2", "T004"). */
+  | { type: 'spec'; format: SpecFormat; file: string; ref: string; line?: number };
+
+export type SpecFormat = 'kiro' | 'speckit' | 'taskmaster';
+
+/** A tracker issue a task is linked to (imported from it, or created for it as a sub-issue). */
+export interface TrackerRef { tracker: 'github' | 'linear'; id: string; number?: number; url?: string; repo?: string; }
+
+/** Two-way sync bookkeeping (PRD R21): snapshots from the last sync tell who changed what since. */
+export interface SyncState {
+  /** Set when the issue was created from this task (sub-issues); imported tasks are linked via `source`. */
+  link?: TrackerRef;
+  remote?: { title: string; state: string; assignee?: string; updatedAt?: string };
+  local?: { title: string; owner?: string };
+  pushedStatus?: Status;
+  prLinked?: string;
+  /** Keys of reports already posted (e.g. "review:<verification time>", "done"). */
+  reported?: string[];
+  conflicts?: SyncConflict[];
+  lastSyncAt?: string;
+}
+export interface SyncConflict { field: 'title' | 'owner' | 'state'; local?: string; remote?: string; note: string; at: string; }
 
 export interface AcceptanceCriterion {
   id: string;
@@ -100,6 +122,7 @@ export interface Task {
   verification?: Verification;
   doneOverride?: DoneOverride;
   env?: TaskEnv;
+  sync?: SyncState;
 }
 
 /** One agent attempt at a task (PRD R12). Event detail lives in .agentic-pm/runs/<task>/<run>.events.jsonl. */
@@ -240,6 +263,7 @@ export function normalizeTask(raw: any): Task {
     verification: raw?.verification && str(raw.verification.fingerprint) && Array.isArray(raw.verification.checks)
       ? raw.verification : undefined,
     doneOverride: raw?.doneOverride && str(raw.doneOverride.reason) ? raw.doneOverride : undefined,
+    sync: raw?.sync && typeof raw.sync === 'object' ? raw.sync : undefined,
     env: raw?.env && Number.isInteger(raw.env.slot) && Number.isInteger(raw.env.portBase) && str(raw.env.composeProject) ? raw.env : undefined,
   };
 }

@@ -4,6 +4,27 @@ Project management inside the editor, where tasks can be handed to an AI agent (
 Tasks live in `.agentic-pm/tasks.json` in your workspace, so humans, the extension, and agents all
 read and write the same file.
 
+## Milestone 4 — sync (v0.5)
+
+- **Two-way sync with GitHub and Linear** (**Sync with Trackers**, the ⟳ button in the Tasks view, or per task).
+  For every task linked to an issue (imported from it, or a sub-task created through sync):
+  - *pulled*: title and assignee changes from the tracker (the tracker wins for these);
+  - *pushed*: sub-tasks as sub-issues, status (Linear: In Progress / In Review / Done / Canceled; GitHub: closed as
+    completed or not planned), the PR link, and a report at review and at done with acceptance criteria and evidence,
+    check results, the protected-files result and cost per run. Each is written once;
+  - *conflicts* (a field changed on both sides, or the issue closed in the tracker while the task is open here) are
+    logged and shown, never overwritten. **Resolve Sync Conflicts** keeps either side.
+  Every outward write is listed and confirmed first. `agenticPm.autoSync` (`{"github": true}`) skips the prompt per
+  tracker. Reaching Review or Done offers a sync for that task. GitHub uses your `gh` login; Linear uses the key
+  saved by **Connect Project Tool**.
+- **Pull requests with evidence** (**Create Pull Request**). Pushes the task branch after a confirmation and opens a
+  PR whose body has the spec, criteria evidence, checks, protected-files result and cost, plus `Closes #n` (GitHub)
+  or `Fixes ENG-n` (Linear). The PR is linked on the issue at the next sync.
+- **Spec imports** (**Import Spec Tasks**). Kiro (`.kiro/specs/*/tasks.md`), GitHub Spec Kit (`specs/*/tasks.md`) and
+  Task Master (`.taskmaster/tasks/tasks.json`). Each keeps its id (`2.1`, `T004`, `3.2`) and a link to its line.
+  Dependencies come across: Kiro's order and parent/child items, Spec Kit's sequence and `[P]` parallel groups,
+  Task Master's dependencies and subtasks. Design or plan files are linked. Re-importing adds only new tasks.
+
 ## Milestone 3 — any agent, any environment (v0.4)
 
 - **Agents.** Tasks run on Claude Code, Codex, or any [Agent Client Protocol](https://agentclientprotocol.com) agent
@@ -150,6 +171,7 @@ npm test          # compiles + unit tests for parsing helpers
 Verify, git diff/fingerprint · `hooks.ts` Claude hooks → status/runs/protected paths · `mcpServer.ts` board MCP + hook
 endpoint · `context.ts` per-run agent files · `review.ts`/`reviewHtml.ts` review view · `store.ts` VS Code wrapper · `tree.ts` sidebar ·
 `board.ts` Kanban webview · `agent.ts` launching · `agents.ts` adapters + event model · `acp.ts` ACP client ·
-`runner.ts` headless runs, budgets · `env.ts` per-task environments · `cost.ts` cost/telemetry/quota · `worktrees.ts` isolated agents + Agents view · `plan.ts` · `todos.ts` ·
+`runner.ts` headless runs, budgets · `sync.ts` sync planning + evidence summary · `trackers.ts` GitHub/Linear clients ·
+`syncEngine.ts` collect/apply · `syncUi.ts` sync, PR and spec-import commands · `specImport.ts` Kiro/Spec Kit/Task Master · `env.ts` per-task environments · `cost.ts` cost/telemetry/quota · `worktrees.ts` isolated agents + Agents view · `plan.ts` · `todos.ts` ·
 `report.ts` · `github.ts` · `integrations.ts` Linear/Asana/Notion clients · `git.ts` · `proc.ts` CLI runner ·
 `util.ts`, `mappers.ts` pure helpers (unit-tested).

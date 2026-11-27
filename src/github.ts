@@ -37,25 +37,6 @@ export async function importIssues(store: TaskStore) {
   vscode.window.showInformationMessage(`Agentic PM: imported ${picks.length} issues.`);
 }
 
-/** When a GitHub-backed task is done, ask before closing the issue. Closing is public, so never automatic. */
-export async function offerCloseIssue(store: TaskStore, task: Task) {
-  if (task.source?.type !== 'github' || !store.root) return;
-  const choice = await vscode.window.showInformationMessage(
-    `"${task.title}" is done. Close GitHub issue #${task.source.number}?`, 'Close issue', 'Not now');
-  if (choice !== 'Close issue') return;
-
-  const summary = [...(task.log ?? [])].reverse().find(l => l.text.startsWith('Agent:'))?.text;
-  const comment = `Completed via Agentic PM.${summary ? `\n\n${summary}` : ''}`;
-  const res = await run('gh', ['issue', 'close', String(task.source.number), '--comment', comment], store.root.fsPath, 30_000);
-  if (res.code === 0) {
-    vscode.window.showInformationMessage(`Agentic PM: closed #${task.source.number}.`);
-    task.log!.push({ at: new Date().toISOString(), text: `Closed GitHub issue #${task.source.number}` });
-    await store.save();
-  } else {
-    vscode.window.showErrorMessage(`Agentic PM: could not close #${task.source.number}. ${res.stderr.slice(0, 200)}`);
-  }
-}
-
 export function openIssue(task: Task) {
   if (task.source?.type === 'github') vscode.env.openExternal(vscode.Uri.parse(task.source.url));
 }

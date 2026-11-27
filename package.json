@@ -2,7 +2,7 @@
   "name": "agentic-pm",
   "displayName": "Agentic PM",
   "description": "Project management with agents, inside the editor",
-  "version": "0.4.0",
+  "version": "0.5.0",
   "publisher": "shivamchawla98",
   "engines": {
     "vscode": "^1.101.0"
@@ -242,6 +242,28 @@
         "title": "Stop Running Agent",
         "category": "Agentic PM",
         "icon": "$(debug-stop)"
+      },
+      {
+        "command": "agenticPm.syncTrackers",
+        "title": "Sync with Trackers (GitHub, Linear)",
+        "category": "Agentic PM",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "agenticPm.resolveSyncConflicts",
+        "title": "Resolve Sync Conflicts",
+        "category": "Agentic PM"
+      },
+      {
+        "command": "agenticPm.createPullRequest",
+        "title": "Create Pull Request (with evidence)",
+        "category": "Agentic PM",
+        "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "agenticPm.importSpecs",
+        "title": "Import Spec Tasks (Kiro, Spec Kit, Task Master)",
+        "category": "Agentic PM"
       }
     ],
     "menus": {
@@ -320,6 +342,11 @@
           "command": "agenticPm.copyMcpConfig",
           "when": "view == agenticPm.tasks",
           "group": "tools@3"
+        },
+        {
+          "command": "agenticPm.syncTrackers",
+          "when": "view == agenticPm.tasks",
+          "group": "navigation@8"
         }
       ],
       "view/item/context": [
@@ -452,6 +479,16 @@
           "command": "agenticPm.stopAgent",
           "when": "view == agenticPm.tasks && viewItem =~ /^task-(running|needs_input)/",
           "group": "1_work@7"
+        },
+        {
+          "command": "agenticPm.createPullRequest",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(review|done)/",
+          "group": "1_work@8"
+        },
+        {
+          "command": "agenticPm.createPullRequest",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "inline@2"
         }
       ],
       "commandPalette": [
@@ -604,6 +641,23 @@
           "type": "object",
           "default": {},
           "markdownDescription": "USD per million tokens for agents that report tokens but not cost (Codex, ACP), keyed by model prefix, e.g. `{\"gpt-5.5\": {\"input\": 1.25, \"cachedInput\": 0.125, \"output\": 10}}`. Costs from these are shown as estimates (~)."
+        },
+        "agenticPm.autoSync": {
+          "type": "object",
+          "default": {
+            "github": false,
+            "linear": false
+          },
+          "properties": {
+            "github": {
+              "type": "boolean"
+            },
+            "linear": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "Write to a tracker without asking each time (status, sub-issues, PR link, evidence/cost report). Off by default: every outward write is confirmed."
         }
       }
     },

@@ -13,7 +13,9 @@ import { refreshContextFile } from './context';
 import { planFromGoal } from './plan';
 import { importTodos, openTodoLocation } from './todos';
 import { generateReport } from './report';
-import { importIssues, offerCloseIssue, openIssue } from './github';
+import { importIssues, openIssue } from './github';
+import { syncTrackers, resolveConflicts, onLinkedStatusChange, createPullRequest, importSpecs } from './syncUi';
+import { trackerRef } from './sync';
 import { startTaskOnBranch } from './git';
 import { BoardPanel } from './board';
 import { TaskFormPanel } from './taskForm';
@@ -144,9 +146,11 @@ export async function activate(context: vscode.ExtensionContext) {
   });
 
   const integrations = new Integrations(context, store);
-  store.onDidComplete(t => {
-    offerCloseIssue(store, t);
-    integrations.offerMarkDone(t);
+  store.onDidComplete(t => { integrations.offerMarkDone(t); });
+  // Linked GitHub/Linear issues follow the task (PRD R21): offered at review/done, automatic with auto-sync.
+  store.onDidChangeStatus(({ task }) => {
+    const t = store.get(task.id);
+    if (t && trackerRef(t)) void onLinkedStatusChange(store, integrations, t);
   });
 
   /** Commands from the tree pass a node; from the palette there is none, so ask. */
@@ -201,6 +205,9 @@ export async function activate(context: vscode.ExtensionContext) {
     ];
     if (t.source?.type === 'todo') actions.push({ label: '$(go-to-file) Go to TODO in code', run: () => openTodoLocation(store, t) });
     if (t.source?.type === 'github') actions.push({ label: '$(github) Open issue on GitHub', run: () => openIssue(t) });
+    if (t.branch) actions.push({ label: t.prUrl ? '$(git-pull-request) Open pull request' : '$(git-pull-request) Create pull request (spec, evidence, cost in the body)', run: () => createPullRequest(store, integrations, t) });
+    if (trackerRef(t)) actions.push({ label: '$(sync) Sync with its issue (status, sub-issues, PR, report)', run: () => syncTrackers(store, integrations, { only: [t.id] }) });
+    if (t.sync?.conflicts?.length) actions.push({ label: `$(warning) Resolve ${t.sync.conflicts.length} sync conflict(s)`, run: () => resolveConflicts(store) });
     if (t.source?.type === 'external' && t.source.url) {
       actions.push({ label: `$(link-external) Open in ${t.source.provider}`, run: () => integrations.openExternal(t) });
     }
@@ -241,6 +248,10 @@ export async function activate(context: vscode.ExtensionContext) {
   cmd('agenticPm.importTodos', () => importTodos(store));
   cmd('agenticPm.generateReport', () => generateReport(store));
   cmd('agenticPm.importIssues', () => importIssues(store));
+  cmd('agenticPm.importSpecs', () => importSpecs(store));
+  cmd('agenticPm.syncTrackers', () => syncTrackers(store, integrations));
+  cmd('agenticPm.resolveSyncConflicts', () => resolveConflicts(store));
+  cmd('agenticPm.createPullRequest', async (arg: unknown) => { const t = await pickTask(arg, x => !!x.branch); if (t) await createPullRequest(store, integrations, t); });
   cmd('agenticPm.refresh', () => store.load());
   cmd('agenticPm.copyMcpConfig', async () => {
     const m = getMcp();
