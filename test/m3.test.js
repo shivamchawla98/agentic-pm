@@ -347,3 +347,18 @@ test('agent processes do not inherit a parent Claude session', () => {
   const e = agentEnv({ X: '1' }, { PATH: '/bin', CLAUDECODE: '1', CLAUDE_CODE_CHILD_SESSION: 'p', CLAUDE_CODE_SESSION_ID: 's', CLAUDE_CODE_USE_BEDROCK: '1' });
   assert.deepEqual(e, { PATH: '/bin', CLAUDE_CODE_USE_BEDROCK: '1', X: '1' });
 });
+
+test('budget: Claude stopping itself at --max-budget-usd ends in needs_input even when SessionEnd arrives before exit', async () => {
+  const { handleHook } = require('../out/hooks.js');
+  const s = await ledgerWithRun('claude', { budget: { maxUsd: 0.03 } });
+  const tracker = new RunTracker({ ledger: s.ledger, root: s.root, taskId: s.id, runId: 'r1', agent: 'claude' });
+  const [end] = agents.parseClaudeLine(JSON.stringify({ type: 'result', subtype: 'error_max_budget_usd', is_error: true, total_cost_usd: 0.19, num_turns: 2 }));
+  await tracker.event(end);
+  // Real order seen live: the result event, then the SessionEnd hook, then the process exit.
+  await handleHook({ ledger: s.ledger, root: s.root }, { task: s.id, run: 'r1' }, { hook_event_name: 'SessionEnd', reason: 'other' });
+  await tracker.finish({ ok: false, reason: 'exit 1', code: 1 });
+  assert.equal(s.status(), 'needs_input');
+  assert.equal(s.run().exitReason, 'budget');
+  assert.ok(s.ledger.get(s.id).log.some(l => /Stopped at the task budget/.test(l.text)));
+  assert.ok(!s.ledger.get(s.id).log.some(l => /before requesting review/.test(l.text)));
+});

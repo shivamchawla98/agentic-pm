@@ -266,8 +266,8 @@ test('spec parsers: Kiro, Spec Kit, Task Master — ids, order, parallel markers
   const by = r => s.find(t => t.ref === r);
   assert.deepEqual(by('T002').dependsOn, ['T001']);
   assert.deepEqual(by('T003').dependsOn, ['T001'], '[P] tasks run alongside each other');
-  assert.deepEqual(by('T010').dependsOn.sort(), ['T001'].sort(), 'still parallel group');
-  assert.deepEqual(by('T011').dependsOn.sort(), ['T001', 'T002', 'T003', 'T010'].sort(), 'sequential task waits for the group');
+  assert.deepEqual(by('T010').dependsOn.sort(), ['T001', 'T002', 'T003'], 'a story starts after the earlier phases finish');
+  assert.deepEqual(by('T011').dependsOn.sort(), ['T001', 'T002', 'T003', 'T010'], 'sequential task waits for the group');
   assert.equal(by('T010').title, 'Contract test POST /api/users in tests/contract/test_users.py');
   assert.ok(by('T010').labels.includes('US1'));
   assert.equal(by('T010').priority, 'high');
@@ -302,4 +302,36 @@ test('spec import into the ledger: dependencies resolved, design linked, re-impo
   const r2 = await spec.importSpecFile(ledger, root, rel, 'kiro');
   assert.deepEqual(r2, { added: 1, skipped: 5 });
   assert.deepEqual(byRef('4').dependsOn, [byRef('3').id], 'new task depends on an already-imported one');
+});
+
+test('spec parsers on real tool output: Spec Kit (specify 0.x /speckit-tasks) and Task Master 0.43 CLI', () => {
+  const fx = n => fs.readFileSync(path.join(__dirname, 'fixtures', n), 'utf8');
+  const md = fx('speckit-tasks.md');
+  assert.equal(spec.detectMarkdownFormat(md), 'speckit');
+  const s = spec.knownDeps(spec.parseSpecKit(md));
+  const by = r => s.find(t => t.ref === r);
+  assert.equal(s.length, 26);
+  assert.deepEqual([by('T001').priority, by('T007').priority, by('T012').priority, by('T017').priority], ['medium', 'high', 'medium', 'low'], 'P1/P2/P3 from the phase heading, despite the 🎯 MVP suffix and ### sections');
+  assert.ok(by('T007').labels.includes('US1') && by('T007').labels.includes('User Story 1 - Add two numbers'));
+  assert.ok(by('T003').labels.includes('Foundational'));
+  const foundationalTail = by('T007').dependsOn.slice().sort();
+  assert.deepEqual(by('T012').dependsOn.slice().sort(), foundationalTail, 'US2 starts after Foundational, not after US1');
+  assert.deepEqual(by('T017').dependsOn.slice().sort(), foundationalTail, 'US3 too');
+  assert.ok(!by('T012').dependsOn.includes('T011'));
+  for (const r of ['T011', 'T016', 'T022']) assert.ok(by('T023').dependsOn.includes(r), `Polish waits for story end ${r}`);
+  assert.ok(by('T010').dependsOn.includes('T004') && by('T010').dependsOn.includes('T009'), '(depends on T004, T009)');
+  assert.ok(!/depends on/.test(by('T010').title));
+  assert.ok(by('T004').title.length <= 91 && by('T004').title.endsWith('…'));
+  assert.match(by('T004').description, /Object\.hasOwn/);
+  assert.equal(by('T001').dependsOn.length, 0);
+
+  const m = spec.knownDeps(spec.parseTaskMaster(fx('taskmaster-tasks.json')));
+  const tm = r => m.find(t => t.ref === r);
+  assert.deepEqual(m.map(t => t.ref), ['1', '1.1', '1.2', '2', '3']);
+  assert.equal(tm('1.1').status, 'done');
+  assert.deepEqual(tm('1.2').dependsOn, ['1.1'], 'string "1.1" subtask dependency');
+  assert.deepEqual(tm('1').dependsOn.sort(), ['1.1', '1.2']);
+  assert.deepEqual(tm('3').dependsOn.sort(), ['1', '2']);
+  assert.equal(tm('3').status, 'backlog');
+  assert.equal(tm('1').priority, 'high');
 });

@@ -218,12 +218,14 @@ export async function handleHook(ctx: HookContext, q: { task: string; run: strin
       const tp = payload.transcript_path ?? run.transcriptPath;
       try { if (tp && fs.existsSync(tp)) tokens = transcriptUsage(fs.readFileSync(tp, 'utf8')); } catch { /* unreadable transcript */ }
       const status = ledger.get(task.id)!.status;
-      if (current && ACTIVE.includes(status) && run.exitReason !== 'stopped') {
+      // A stop by the user or at the budget is handled by the runner, not reported as a failure.
+      const ended = run.exitReason === 'stopped' || run.exitReason === 'budget' ? run.exitReason : undefined;
+      if (current && ACTIVE.includes(status) && !ended) {
         await move('failed', `Agent session ended (${payload.reason ?? 'unknown'}) before requesting review`);
       }
       await ledger.updateRun(task.id, run.id, {
         endedAt: new Date().toISOString(),
-        exitReason: run.exitReason === 'stopped' ? 'stopped' : typeof payload.reason === 'string' ? payload.reason : undefined,
+        exitReason: ended ?? (typeof payload.reason === 'string' ? payload.reason : undefined),
         outcome: current ? outcomeOf(ledger.get(task.id)!.status) : 'ended',
         ...(tokens ? { tokens } : {}),
       });

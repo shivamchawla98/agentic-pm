@@ -82,26 +82,64 @@ export function parseKiro(text: string): SpecTask[] {
 }
 
 // ---------- GitHub Spec Kit ----------
-// ## Phase 3: User Story 1 - Sign up (Priority: P1)
+// ## Phase 3: User Story 1 - Sign up (Priority: P1) 🎯 MVP
+// ### Tests for User Story 1          (a section inside the phase)
 // - [ ] T010 [P] [US1] Contract test POST /api/users in tests/contract/test_users.py
-// Tasks run in file order; consecutive [P] tasks may run in parallel. So a [P] task waits for the last
-// sequential task; a sequential task waits for that one and every [P] task since.
+// - [ ] T014 [US1] Implement UserService in src/services/user.py (depends on T012, T013)
+// Order follows the Spec Kit template: phases run in order, except that each user-story phase depends only
+// on the phases before the first story (Setup, Foundational), so stories can run in parallel; a later
+// non-story phase (Polish) waits for every story. Inside a phase, tasks run in file order and consecutive
+// [P] tasks may run in parallel: a [P] task waits for the last sequential task, a sequential task waits for
+// that one and every [P] task since. "(depends on T…)" adds explicit dependencies.
+const DEPENDS_ON = /\s*\((?:depends on|after|requires)\s+(T\d+(?:\s*(?:,|and|&)\s*T\d+)*)\)/i;
+
+/** "Phase 3: User Story 1 - Sign up (Priority: P1) 🎯 MVP" → "User Story 1 - Sign up". */
+function phaseLabel(heading: string): string {
+  const l = heading.replace(/^Phase\s+\w+\s*[:.-]\s*/i, '').replace(/\([^)]*\)/g, '').replace(/\bMVP\b/g, '')
+    .replace(/[^\p{L}\p{N})\]]+$/u, '').replace(/\s+/g, ' ').trim();
+  return l.length > 40 ? l.slice(0, 40).replace(/\s+\S*$/, '') + '…' : l;
+}
+
+/** Long task lines become a short title; the full text is kept as the description. */
+function shortTitle(text: string): { title: string; description?: string } {
+  if (text.length <= 100) return { title: text };
+  const cut = text.slice(0, 90).replace(/\s+\S*$/, '').replace(/[\s,;:(-]+$/, '');
+  return { title: cut + '…', description: text };
+}
+
 export function parseSpecKit(text: string): SpecTask[] {
   const out: SpecTask[] = [];
-  let phase = '';
+  let label = '';
   let priority: Priority = 'medium';
+  let story = false;
+  let entry: string[] = [];           // what the current phase's first tasks wait for
   let barrier: string | undefined;
   let group: string[] = [];
+  let mainTail: string[] = [];        // end of the last non-story phase
+  let storyTails: string[] = [];      // ends of the story phases since then
+  let inPhase = false;
+  const tail = () => (barrier ? [barrier, ...group] : group.length ? group : entry);
+  const closePhase = () => {
+    if (!inPhase) return;
+    if (story) storyTails.push(...tail());
+    else { mainTail = tail(); storyTails = []; }
+  };
   text.split('\n').forEach((line, i) => {
-    const h = /^#{2,4}\s+(.+?)\s*$/.exec(line);
+    const h = /^##\s+(.+?)\s*$/.exec(line);
     if (h) {
-      phase = h[1].replace(/\s*\(Priority:.*\)$/i, '').trim();
+      closePhase();
+      inPhase = true;
+      story = /\bUser Story\b|\bUS\d+\b/i.test(h[1]);
+      label = phaseLabel(h[1]);
       const p = /\(Priority:\s*P(\d)\)/i.exec(h[1]);
       priority = p ? (p[1] === '1' ? 'high' : p[1] === '2' ? 'medium' : 'low') : 'medium';
+      entry = story ? mainTail : storyTails.length ? [...new Set(storyTails)] : mainTail;
+      barrier = undefined; group = [];
       return;
     }
     const m = /^\s*- \[([ xX])\]\s+(T\d+)\s+(.+?)\s*$/.exec(line);
     if (!m) return;
+    if (!inPhase) { inPhase = true; story = false; }
     let rest = m[3];
     const labels: string[] = [];
     let parallel = false;
@@ -111,9 +149,13 @@ export function parseSpecKit(text: string): SpecTask[] {
       if (tag[1] === 'P') parallel = true; else labels.push(tag[1]);
       rest = rest.slice(tag[0].length);
     }
-    if (phase) labels.push(phase.length > 40 ? phase.slice(0, 40) : phase);
-    const deps = parallel ? (barrier ? [barrier] : []) : [...(barrier ? [barrier] : []), ...group];
-    out.push({ ref: m[2], title: rest, status: m[1].toLowerCase() === 'x' ? 'done' : 'ready', priority, dependsOn: deps, labels, criteria: [], line: i + 1 });
+    const explicit: string[] = [];
+    const d = DEPENDS_ON.exec(rest);
+    if (d) { explicit.push(...d[1].match(/T\d+/g)!); rest = (rest.slice(0, d.index) + rest.slice(d.index + d[0].length)).trim(); }
+    if (label) labels.push(label);
+    const deps = parallel ? (barrier ? [barrier] : entry) : [...(barrier ? [barrier] : entry), ...group];
+    const { title, description } = shortTitle(rest);
+    out.push({ ref: m[2], title, description, status: m[1].toLowerCase() === 'x' ? 'done' : 'ready', priority, dependsOn: [...new Set([...deps, ...explicit])], labels, criteria: [], line: i + 1 });
     if (parallel) group.push(m[2]); else { barrier = m[2]; group = []; }
   });
   return out;
@@ -167,7 +209,7 @@ export async function importSpecFile(ledger: Ledger, root: string, rel: string, 
   const existing = new Map(ledger.tasks.filter(t => t.source.type === 'spec' && t.source.file === rel).map(t => [(t.source as any).ref as string, t.id]));
   const fresh = items.filter(i => !existing.has(i.ref));
   const specDir = path.dirname(rel);
-  const design = ['design.md', 'plan.md', 'requirements.md', 'spec.md'].map(n => path.join(specDir, n)).filter(p => fs.existsSync(path.join(root, p)));
+  const design = ['design.md', 'plan.md', 'requirements.md', 'spec.md', 'data-model.md', 'research.md', 'quickstart.md'].map(n => path.join(specDir, n)).filter(p => fs.existsSync(path.join(root, p)));
   const created = await ledger.addMany(fresh.map(i => ({
     key: i.ref,
     dependsOnKeys: i.dependsOn.filter(d => !existing.has(d)),

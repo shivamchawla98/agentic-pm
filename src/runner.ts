@@ -152,13 +152,17 @@ export class RunTracker {
         this.log({ event: 'error', text: e.text, fatal: !!e.fatal });
         break;
       case 'end':
-        if (/budget/i.test(e.reason)) this.budgetHit = true;
         this.log({ event: 'end', ok: e.ok, reason: e.reason, costUsd: e.costUsd, turns: e.turns });
+        const budget = /budget/i.test(e.reason);
+        if (budget) this.budgetHit = true;
         await ledger.updateRun(taskId, runId, {
+          // Recorded now: Claude's SessionEnd hook can arrive before the process exits.
+          ...(budget ? { exitReason: 'budget' } : {}),
           ...(typeof e.costUsd === 'number' ? { costUsd: e.costUsd, costSource: 'reported' as const } : {}),
           ...(e.tokens ? { tokens: e.tokens } : {}),
           ...(typeof e.turns === 'number' ? { turns: e.turns } : {}),
         });
+        if (budget && ACTIVE.includes(ledger.get(taskId)?.status as Status)) await this.move('needs_input', 'Stopped at the task budget');
         break;
       case 'text':
         break;
@@ -196,15 +200,15 @@ export class RunTracker {
     if (!t) return;
     const stopped = res.reason === 'stopped' || this.run()?.exitReason === 'stopped';
     if (this.isCurrent() && ACTIVE.includes(t.status)) {
-      if (stopped) await this.move('needs_input', 'Agent stopped');
-      else if (this.budgetHit) await this.move('needs_input', 'Stopped at the task budget');
+      if (this.budgetHit) await this.move('needs_input', 'Stopped at the task budget');
+      else if (stopped) await this.move('needs_input', 'Agent stopped');
       else if (res.ok && !this.info.hooks) await this.move('needs_input', 'Agent finished without requesting review');
       else if (!res.ok) await this.move('failed', `Agent run ended: ${res.reason}`);
     }
     const now = ledger.get(taskId)!;
     await ledger.updateRun(taskId, runId, {
       endedAt: new Date().toISOString(),
-      exitReason: stopped ? 'stopped' : res.reason,
+      exitReason: this.budgetHit ? 'budget' : stopped ? 'stopped' : res.reason,
       outcome: this.isCurrent() ? (['running', 'needs_input', 'review', 'failed'].includes(now.status) ? now.status as RunRecord['outcome'] : 'ended') : 'ended',
     });
   }
