@@ -286,6 +286,16 @@
         "command": "agenticPm.importSpecs",
         "title": "Import Spec Tasks (Kiro, Spec Kit, Task Master)",
         "category": "Agentic PM"
+      },
+      {
+        "command": "agenticPm.usageReport",
+        "title": "Usage Report (local, shareable)",
+        "category": "Agentic PM"
+      },
+      {
+        "command": "agenticPm.getStarted",
+        "title": "Get Started",
+        "category": "Agentic PM"
       }
     ],
     "menus": {
@@ -687,6 +697,94 @@
       {
         "id": "agenticPm.board",
         "label": "Agentic PM Board"
+      }
+    ],
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "Get started with Agentic PM",
+        "description": "Tasks any coding agent can pick up, prove it finished, and report back.",
+        "steps": [
+          {
+            "id": "board",
+            "title": "Open the board and add tasks",
+            "description": "Tasks live in .agentic-pm/tasks.json in your repo. Add one, import TODOs or spec files, or plan from a goal.\n[Open the board](command:agenticPm.openBoard)\n[Import TODO comments](command:agenticPm.importTodos)",
+            "media": {
+              "markdown": "media/walkthrough/1-board.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.openBoard",
+              "onCommand:agenticPm.addTask"
+            ]
+          },
+          {
+            "id": "evidence",
+            "title": "Make a task verifiable",
+            "description": "Add acceptance criteria, checks and protected paths so Done needs evidence.\n[Open task details](command:agenticPm.editTaskDetails)",
+            "media": {
+              "markdown": "media/walkthrough/2-evidence.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.editTaskDetails",
+              "onCommand:agenticPm.editTask"
+            ]
+          },
+          {
+            "id": "run",
+            "title": "Run an agent in its own worktree",
+            "description": "Claude Code, Codex or any ACP agent, isolated with its own branch, ports and env.\n[Run an agent](command:agenticPm.runAgentWith)",
+            "media": {
+              "markdown": "media/walkthrough/3-run.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.runAgentWith",
+              "onCommand:agenticPm.runAgentIsolated",
+              "onCommand:agenticPm.runAgent"
+            ]
+          },
+          {
+            "id": "review",
+            "title": "Review with evidence",
+            "description": "See the diff, checks, criteria, runs and cost on one page, then accept, request changes or reject.\n[Review a task](command:agenticPm.reviewTask)",
+            "media": {
+              "markdown": "media/walkthrough/4-review.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.reviewTask"
+            ]
+          },
+          {
+            "id": "cost",
+            "title": "Watch cost and set budgets",
+            "description": "Per-run and per-task cost, today's spend in the status bar, budgets that stop the agent.\n[Set a budget in task details](command:agenticPm.editTaskDetails)",
+            "media": {
+              "markdown": "media/walkthrough/5-cost.md"
+            },
+            "completionEvents": []
+          },
+          {
+            "id": "sync",
+            "title": "Sync with GitHub or Linear",
+            "description": "Optional. Every write is shown for approval first.\n[Connect Linear](command:agenticPm.connectIntegration)\n[Sync now](command:agenticPm.syncTrackers)",
+            "media": {
+              "markdown": "media/walkthrough/6-sync.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.syncTrackers"
+            ]
+          },
+          {
+            "id": "usage",
+            "title": "Share your usage report",
+            "description": "Counts and rates only, generated locally.\n[Create a usage report](command:agenticPm.usageReport)",
+            "media": {
+              "markdown": "media/walkthrough/7-usage.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.usageReport"
+            ]
+          }
+        ]
       }
     ]
   },

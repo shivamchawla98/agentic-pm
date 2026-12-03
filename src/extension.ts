@@ -13,6 +13,7 @@ import { refreshContextFile } from './context';
 import { planFromGoal } from './plan';
 import { importTodos, openTodoLocation } from './todos';
 import { generateReport } from './report';
+import { usageReport, usageMarkdown } from './usage';
 import { importIssues, openIssue } from './github';
 import { syncTrackers, resolveConflicts, onLinkedStatusChange, createPullRequest, importSpecs } from './syncUi';
 import { trackerRef } from './sync';
@@ -249,6 +250,22 @@ export async function activate(context: vscode.ExtensionContext) {
   cmd('agenticPm.generateReport', () => generateReport(store));
   cmd('agenticPm.importIssues', () => importIssues(store));
   cmd('agenticPm.importSpecs', () => importSpecs(store));
+  const WALKTHROUGH = `${context.extension.id}#gettingStarted`;
+  cmd('agenticPm.getStarted', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false));
+  if (!context.globalState.get('agenticPm.walkthroughShown')) {
+    void context.globalState.update('agenticPm.walkthroughShown', true);
+    void vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false);
+  }
+  cmd('agenticPm.usageReport', async () => {
+    if (!store.ledger) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+    const PERIODS = [{ label: 'Last 7 days', days: 7 }, { label: 'Last 14 days', days: 14 }, { label: 'Last 28 days', days: 28 }, { label: 'All time', days: 0 }];
+    const p = await vscode.window.showQuickPick(PERIODS, { title: 'Agentic PM usage report (local; nothing is sent)' });
+    if (!p) return;
+    const since = p.days ? new Date(Date.now() - p.days * 86_400_000).toISOString() : undefined;
+    const md = usageMarkdown(usageReport(store.tasks, { since }), { extensionVersion: context.extension.packageJSON.version });
+    const doc = await vscode.workspace.openTextDocument({ content: md, language: 'markdown' });
+    await vscode.window.showTextDocument(doc, { preview: false });
+  });
   cmd('agenticPm.syncTrackers', () => syncTrackers(store, integrations));
   cmd('agenticPm.resolveSyncConflicts', () => resolveConflicts(store));
   cmd('agenticPm.createPullRequest', async (arg: unknown) => { const t = await pickTask(arg, x => !!x.branch); if (t) await createPullRequest(store, integrations, t); });
