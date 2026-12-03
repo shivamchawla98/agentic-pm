@@ -21,7 +21,29 @@ jobs:
       - run: git config --global user.email ci@example.com && git config --global user.name CI
       - name: Unit tests
         run: npm test
-      - name: Install Chromium for the webview tests
+      # The runner image ships Google Chrome with its system libraries, so the webview tests use it directly.
+      # `playwright install --with-deps` spends most of its time in apt (13 min on a slow mirror), so it is
+      # only the fallback, with the downloaded browser cached by Playwright version.
+      - name: Use the runner's Chrome
+        id: chrome
+        run: |
+          if command -v google-chrome >/dev/null; then
+            google-chrome --version
+            echo "PW_CHANNEL=chrome" >> "$GITHUB_ENV"
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Playwright version
+        if: steps.chrome.outputs.found != 'true'
+        id: pw
+        run: echo "version=$(node -p "require('playwright/package.json').version")" >> "$GITHUB_OUTPUT"
+      - name: Cache Playwright browsers
+        if: steps.chrome.outputs.found != 'true'
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ steps.pw.outputs.version }}
+      - name: Install Chromium (fallback)
+        if: steps.chrome.outputs.found != 'true'
         run: npx playwright install --with-deps chromium
       - name: Webview tests
         run: npm run test:browser

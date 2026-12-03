@@ -40,7 +40,7 @@ const STUB = `
 
 (async () => {
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
   const page = await browser.newPage({ viewport: { width: 1000, height: 1600 } });
   const errors = [];
   page.on('pageerror', e => errors.push(e.message));

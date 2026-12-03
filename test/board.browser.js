@@ -53,7 +53,7 @@ const moves = page => page.evaluate(() => window.__sent.filter(m => m.type === '
 
 (async () => {
   const { chromium } = loadPlaywright();
-  const browser = await chromium.launch();
+  const browser = await chromium.launch({ channel: process.env.PW_CHANNEL || undefined });
   const page = await browser.newPage({ viewport: { width: 1100, height: 700 } });
   // Inject the fake host ahead of the board script (same nonce so the page CSP allows it).
   const html = boardHtml("'self'", 'testnonce').replace('<script nonce="testnonce">', `<script nonce="testnonce">${HOST_STUB}</script><script nonce="testnonce">`);
