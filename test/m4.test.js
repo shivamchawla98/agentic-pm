@@ -335,3 +335,19 @@ test('spec parsers on real tool output: Spec Kit (specify 0.x /speckit-tasks) an
   assert.equal(tm('3').status, 'backlog');
   assert.equal(tm('1').priority, 'high');
 });
+
+test('Linear: review falls back to the In Progress state when the team has no In Review state', async () => {
+  const { linearTracker } = require('../out/trackers.js');
+  const states = [
+    { id: 's-back', name: 'Backlog', type: 'backlog', position: 0 }, { id: 's-todo', name: 'Todo', type: 'unstarted', position: 1 },
+    { id: 's-prog', name: 'In Progress', type: 'started', position: 2 }, { id: 's-done', name: 'Done', type: 'completed', position: 3 },
+  ];
+  let set;
+  const gql = async (query, v) => {
+    if (/issueUpdate/.test(query)) { set = v.s; return { issueUpdate: { success: true } }; }
+    if (/team\(id:/.test(query)) return { team: { states: { nodes: states } } };
+    return { issue: { team: { id: 't1' } } };
+  };
+  await linearTracker(gql).apply({ kind: 'set_state', taskId: 't', ref: { tracker: 'linear', id: 'i1' }, to: 'review', status: 'review' });
+  assert.equal(set, 's-prog');
+});

@@ -94,11 +94,15 @@ export function linearTracker(gql: Gql): Tracker {
     }
     return states.get(teamId)!;
   };
-  /** Workflow state for a target: "In Review"-like started state for review, first started (non-review) for started. */
+  /**
+   * Workflow state for a target: "In Review"-like started state for review (or, in a team without one, its
+   * In Progress state, so the issue does not sit in Backlog while it waits for review), first started
+   * (non-review) state for started.
+   */
   const pick = (list: { id: string; name: string; type: string }[], to: RemoteState) => {
     const started = list.filter(s => s.type === 'started');
     switch (to) {
-      case 'review': return started.find(s => /review/i.test(s.name));
+      case 'review': return started.find(s => /review/i.test(s.name)) ?? started.find(s => !/review/i.test(s.name)) ?? started[0];
       case 'started': return started.find(s => !/review/i.test(s.name)) ?? started[0];
       case 'done': return list.find(s => s.type === 'completed');
       case 'canceled': return list.find(s => s.type === 'canceled');
@@ -132,7 +136,7 @@ export function linearTracker(gql: Gql): Tracker {
         case 'set_state': {
           const team = teamOf.get(op.ref.id) ?? (await gql(`query($id: String!) { issue(id: $id) { team { id } } }`, { id: op.ref.id })).issue.team.id;
           const s = pick(await teamStates(team), op.to);
-          if (!s) return; // e.g. no "In Review" state in this team: the review comment still goes out
+          if (!s) return; // e.g. a team without any started state: the comment still goes out
           const d = await gql(`mutation($id: String!, $s: String!) { issueUpdate(id: $id, input: { stateId: $s }) { success } }`, { id: op.ref.id, s: s.id });
           if (!d.issueUpdate.success) throw new Error('Linear refused the state change');
           return;
