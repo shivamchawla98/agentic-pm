@@ -4,6 +4,28 @@
   "description": "Project management with agents, inside the editor",
   "version": "0.5.0",
   "publisher": "shivamchawla98",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shivamchawla98/agentic-pm.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shivamchawla98/agentic-pm/issues"
+  },
+  "categories": [
+    "Other",
+    "AI"
+  ],
+  "keywords": [
+    "agents",
+    "project management",
+    "claude code",
+    "codex",
+    "kanban",
+    "linear",
+    "github issues",
+    "mcp"
+  ],
   "engines": {
     "vscode": "^1.101.0"
   },
@@ -191,19 +213,19 @@
       },
       {
         "command": "agenticPm.setStatus",
-        "title": "Set Task Status\u2026",
+        "title": "Set Task Status…",
         "category": "Agentic PM",
         "icon": "$(list-selection)"
       },
       {
         "command": "agenticPm.setDependencies",
-        "title": "Set Task Dependencies\u2026",
+        "title": "Set Task Dependencies…",
         "category": "Agentic PM",
         "icon": "$(references)"
       },
       {
         "command": "agenticPm.addMemory",
-        "title": "Add Task Memory\u2026",
+        "title": "Add Task Memory…",
         "category": "Agentic PM",
         "icon": "$(note)"
       },
@@ -233,7 +255,7 @@
       },
       {
         "command": "agenticPm.runAgentWith",
-        "title": "Run Agent With\u2026 (Claude, Codex, ACP)",
+        "title": "Run Agent With… (Claude, Codex, ACP)",
         "category": "Agentic PM",
         "icon": "$(hubot)"
       },
@@ -548,7 +570,7 @@
             "acp"
           ],
           "default": "claude",
-          "description": "Agent used for tasks that do not name one (task form \u2192 Agent)."
+          "description": "Agent used for tasks that do not name one (task form → Agent)."
         },
         "agenticPm.agentMode": {
           "type": "string",
@@ -630,7 +652,7 @@
           "default": 10,
           "minimum": 1,
           "maximum": 100,
-          "description": "Ports reserved per task (PORT, PORT_1, \u2026)."
+          "description": "Ports reserved per task (PORT, PORT_1, …)."
         },
         "agenticPm.telemetry": {
           "type": "boolean",
@@ -671,14 +693,17 @@
   "scripts": {
     "compile": "tsc -p ./",
     "watch": "tsc -watch -p ./",
-    "test": "tsc -p ./ && node --test test/*.test.js",
+    "test": "tsc -p ./ && node --test \"test/*.test.js\"",
     "test:browser": "tsc -p ./ && node test/board.browser.js && node test/taskForm.browser.js && node test/review.browser.js",
-    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js && node e2e/evidence.e2e.js && node e2e/adapters.e2e.js"
+    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js && node e2e/evidence.e2e.js && node e2e/adapters.e2e.js",
+    "package": "tsc -p ./ && vsce package"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
-    "typescript": "^5.5.0"
+    "typescript": "^5.5.0",
+    "@vscode/vsce": "^3.2.0",
+    "playwright": "^1.49.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",

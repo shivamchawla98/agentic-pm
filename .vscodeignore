@@ -1,0 +1,13 @@
+src/**
+test/**
+e2e/**
+docs/**
+reports/**
+research_notes/**
+.vscode/**
+.github/**
+**/*.ts
+**/*.map
+tsconfig.json
+.gitignore
+*.vsix
