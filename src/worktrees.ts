@@ -8,6 +8,9 @@ import { slugify } from './util';
 import { launchAgent } from './agent';
 import { AdapterInfo } from './agents';
 import { teardown } from './env';
+import { pendingChanges, commitPending } from './evidence';
+import { worktreeInstructions } from './context';
+export { worktreeInstructions };
 import { readyQueue } from './graph';
 
 /**
@@ -51,10 +54,6 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
   });
 }
 
-export function worktreeInstructions(branch: string): string {
-  return `You are in an isolated git worktree on branch ${branch}; only change files inside it. ` +
-    'Before calling request_review, commit your work on this branch (git add -A && git commit). Do not merge or push.';
-}
 
 export async function runManyIsolated(store: TaskStore) {
   const candidates = readyQueue(store.tasks);
@@ -149,12 +148,19 @@ export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean
   const dirty = (await run('git', ['status', '--porcelain', '--untracked-files=no'], repo, 10_000)).stdout.trim();
   if (dirty) { vscode.window.showWarningMessage('Agentic PM: commit or stash your own changes before merging an agent branch.'); return false; }
   if (task.worktree && fs.existsSync(task.worktree)) {
-    const pending = (await run('git', ['status', '--porcelain'], task.worktree, 10_000)).stdout.split('\n').filter(Boolean).length;
+    const pending = (await pendingChanges(task.worktree)).length;
     if (pending) {
       const go = await vscode.window.showWarningMessage(
-        `The agent left ${pending} uncommitted change(s) in its worktree. Only committed work is merged.`,
-        { modal: true }, 'Merge committed work only');
-      if (go !== 'Merge committed work only') return false;
+        `The agent left ${pending} uncommitted change(s) in its worktree.`,
+        { modal: true, detail: '"Commit and merge" commits them on the task branch first (some agent sandboxes cannot commit). "Merge committed work only" leaves them out.' },
+        'Commit and merge', 'Merge committed work only');
+      if (!go) return false;
+      if (go === 'Commit and merge') {
+        try {
+          const sha = await commitPending(task.worktree, `Agent changes: ${task.title.slice(0, 60)}`);
+          if (sha) await store.ledger!.addLog(task.id, `Committed the agent's uncommitted changes on ${task.branch} (${sha.slice(0, 7)})`);
+        } catch (e: any) { vscode.window.showErrorMessage(`Agentic PM: ${e.message}`); return false; }
+      }
     }
   }
   const current = (await run('git', ['branch', '--show-current'], repo, 10_000)).stdout.trim() || 'HEAD';

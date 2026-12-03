@@ -7,7 +7,7 @@
 //
 // Usage: node e2e/adapters.e2e.js   (costs real usage; Claude capped by --max-budget-usd)
 //   CODEX_BIN=… (default: codex on PATH), ACP_CMD="node /path/claude-agent-acp/dist/index.js" (optional),
-//   AGENTS=claude,codex,acp to choose.
+//   AGENTS=claude,codex,acp to choose; CODEX_MODEL=… overrides the model in ~/.codex/config.toml.
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
@@ -22,7 +22,7 @@ const { RunTracker, startLineAgent } = require('../out/runner.js');
 const env = require('../out/env.js');
 const cost = require('../out/cost.js');
 const ev = require('../out/evidence.js');
-const { worktreeInstructionsText } = { worktreeInstructionsText: b => `You are in an isolated git worktree on branch ${b}; only change files inside it. Before calling request_review, commit your work on this branch (git add -A && git commit). Do not merge or push.` };
+const { worktreeInstructions: worktreeInstructionsText } = require('../out/context.js');
 
 const scratch = process.argv[2] || fs.mkdtempSync(path.join(os.tmpdir(), 'apm-e2e3-'));
 const repo = path.join(scratch, 'calc');
@@ -74,7 +74,7 @@ const TEST = "const test = require('node:test');\nconst assert = require('node:a
 
   const roster = [];
   if (want.includes('claude')) roster.push({ agent: 'claude', model: 'sonnet' });
-  if (want.includes('codex')) { if (CODEX) roster.push({ agent: 'codex' }); else console.log('- codex not found; skipped (set CODEX_BIN)'); }
+  if (want.includes('codex')) { if (CODEX) roster.push({ agent: 'codex', model: process.env.CODEX_MODEL || undefined }); else console.log('- codex not found; skipped (set CODEX_BIN)'); }
   if (want.includes('acp')) { if (ACP) roster.push({ agent: 'acp' }); else console.log('- no ACP agent; skipped (set ACP_CMD)'); }
 
   const runs = [];
@@ -116,7 +116,7 @@ const TEST = "const test = require('node:test');\nconst assert = require('node:a
     } else if (r.agent === 'codex') {
       proc = startLineAgent({
         bin: CODEX, cwd: r.wt, env: { ...r.vars, [agents.CODEX_TOKEN_ENV]: mcp.token },
-        args: agents.codexArgs({ cwd: r.wt, mcpUrl: mcp.url, headless: true, addDirs: [env.gitCommonDir(r.wt)],
+        args: agents.codexArgs({ model: r.model, cwd: r.wt, mcpUrl: mcp.url, headless: true, addDirs: [env.gitCommonDir(r.wt)],
           prompt: contextualPrompt(task, ledger.tasks, buildPrompt(task), `${worktreeInstructionsText(r.branch)} ${portLine}`) }),
         parse: agents.parseCodexLine, onEvent, onRaw, onStderr: s => { r.stderr = ((r.stderr ?? '') + s).slice(-4000); },
       });
@@ -147,6 +147,9 @@ const TEST = "const test = require('node:test');\nconst assert = require('node:a
     check(`${tag} fixed src/sum.js in its own worktree`, /a \+ b/.test(fs.readFileSync(path.join(r.wt, 'src/sum.js'), 'utf8')));
     check(`${tag} main checkout untouched`, /a - b/.test(fs.readFileSync(path.join(repo, 'src/sum.js'), 'utf8')));
     check(`${tag} reported through the board MCP server → Review`, t.status === 'review', `status ${t.status}; log: ${t.log.slice(-3).map(l => l.text).join(' / ')}`);
+    // As Accept & merge does: commit what a sandboxed agent could not (Codex can make .git read-only).
+    const byBoard = await ev.commitPending(r.wt, `Agent changes: ${t.title}`);
+    if (byBoard) console.log(`  ${tag} the board committed the agent's uncommitted work (${byBoard.slice(0, 7)})`);
     check(`${tag} committed on its branch`, Number(git(repo, 'rev-list', '--count', `main..${r.branch}`).trim()) >= 1);
     const summary = t.log.map(l => l.text).join('\n');
     check(`${tag} agent saw its own PORT (${t.env.portBase})`, summary.includes(`port=${t.env.portBase}`) || r.texts.join('\n').includes(String(t.env.portBase)), summary.slice(-300));

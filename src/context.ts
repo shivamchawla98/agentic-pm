@@ -138,3 +138,10 @@ export function refreshContextFile(root: string, task: Task, tasks: Task[]): boo
   fs.writeFileSync(file, next);
   return true;
 }
+
+/** Told to every agent working in an isolated worktree. */
+export function worktreeInstructions(branch: string): string {
+  return `You are in an isolated git worktree on branch ${branch}; only change files inside it. ` +
+    'Before calling request_review, commit your work on this branch (git add -A && git commit); if your sandbox blocks git, ' +
+    'leave the changes in place and say so, they are committed for you at merge. Do not merge or push.';
+}

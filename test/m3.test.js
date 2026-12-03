@@ -362,3 +362,30 @@ test('budget: Claude stopping itself at --max-budget-usd ends in needs_input eve
   assert.ok(s.ledger.get(s.id).log.some(l => /Stopped at the task budget/.test(l.text)));
   assert.ok(!s.ledger.get(s.id).log.some(l => /before requesting review/.test(l.text)));
 });
+
+test('codexArgs: board tools auto-approved and per-task servers can listen in the workspace sandbox', () => {
+  const a = agents.codexArgs({ cwd: '/w', mcpUrl: 'http://127.0.0.1:1/mcp', prompt: 'p', headless: true });
+  assert.ok(a.includes(`mcp_servers.${require('../out/context.js').MCP_NAME}.default_tools_approval_mode="approve"`));
+  assert.ok(a.includes('sandbox_workspace_write.network_access=true'));
+  const ro = agents.codexArgs({ cwd: '/w', mcpUrl: 'u', prompt: 'p', sandbox: 'read-only' });
+  assert.ok(!ro.includes('sandbox_workspace_write.network_access=true'));
+  assert.equal(a[a.length - 1], 'p');
+});
+
+test('commitPending: commits agent work left uncommitted, never bookkeeping', async () => {
+  const repo = tmp('apm-cp-');
+  git(repo, 'init', '-q', '-b', 'main'); git(repo, 'config', 'user.email', 't@l'); git(repo, 'config', 'user.name', 't');
+  fs.writeFileSync(path.join(repo, 'a.js'), '1\n'); fs.writeFileSync(path.join(repo, '.gitignore'), '.env.agentic\n');
+  git(repo, 'add', '-A'); git(repo, 'commit', '-qm', 'init');
+  fs.writeFileSync(path.join(repo, '.env.agentic'), 'PORT=4100\n');
+  assert.equal(await ev.commitPending(repo, 'x'), undefined, 'nothing to commit');
+  fs.writeFileSync(path.join(repo, 'a.js'), '2\n');
+  fs.writeFileSync(path.join(repo, 'b.js'), 'new\n');
+  fs.mkdirSync(path.join(repo, '.agentic-pm'));
+  fs.writeFileSync(path.join(repo, '.agentic-pm', 'tasks.json'), '{}');
+  assert.deepEqual((await ev.pendingChanges(repo)).length, 2);
+  const sha = await ev.commitPending(repo, 'Agent changes: t');
+  assert.ok(sha);
+  assert.deepEqual(git(repo, 'show', '--name-only', '--format=', 'HEAD').trim().split('\n').sort(), ['a.js', 'b.js']);
+  assert.match(git(repo, 'status', '--porcelain'), /\.agentic-pm/);
+});

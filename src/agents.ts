@@ -165,6 +165,10 @@ export function codexArgs(a: CodexArgs): string[] {
     ...(a.model ? ['-m', a.model] : []),
     '-c', `mcp_servers.${MCP_NAME}.url=${JSON.stringify(a.mcpUrl)}`,
     '-c', `mcp_servers.${MCP_NAME}.bearer_token_env_var=${JSON.stringify(CODEX_TOKEN_ENV)}`,
+    // The board's own tools: without this, Codex refuses MCP calls in exec mode (no one to approve them).
+    '-c', `mcp_servers.${MCP_NAME}.default_tools_approval_mode="approve"`,
+    // Per-task servers (PRD R5) must be able to listen on their ports inside the workspace sandbox.
+    ...((a.sandbox ?? 'workspace-write') === 'workspace-write' ? ['-c', 'sandbox_workspace_write.network_access=true'] : []),
     ...(a.addDirs ?? []).flatMap(d => ['--add-dir', d]),
   ];
   if (a.headless) {

@@ -136,6 +136,28 @@ export async function diffSince(cwd: string, base = 'HEAD'): Promise<string> {
   return r.code === 0 ? r.stdout : '';
 }
 
+/** Uncommitted agent work (tracked and untracked), excluding Agentic PM bookkeeping. */
+export async function pendingChanges(cwd: string): Promise<string[]> {
+  const r = await git(['status', '--porcelain', '--', '.', ...EXCLUDES], cwd);
+  return r.code === 0 ? r.stdout.split('\n').filter(Boolean) : [];
+}
+
+/**
+ * Commits what an agent left uncommitted (some sandboxes, e.g. Codex workspace-write, make .git read-only).
+ * Bookkeeping is never committed. Returns the commit, or undefined when there was nothing to commit.
+ */
+export async function commitPending(cwd: string, message: string): Promise<string | undefined> {
+  if (!(await pendingChanges(cwd)).length) return undefined;
+  // Stage everything, then unstage bookkeeping (an exclude pathspec errors when the path is also gitignored).
+  const add = await git(['add', '-A', '--', '.'], cwd);
+  if (add.code !== 0) throw new Error(`git add failed: ${add.stderr.trim()}`);
+  await git(['reset', '-q', '--', BOOKKEEPING_DIR, ENV_FILE], cwd);
+  if (!(await git(['diff', '--cached', '--quiet'], cwd)).code) return undefined;
+  const c = await git(['commit', '-q', '-m', message], cwd);
+  if (c.code !== 0) throw new Error(`git commit failed: ${(c.stderr || c.stdout).trim().slice(0, 300)}`);
+  return headCommit(cwd);
+}
+
 export async function headCommit(cwd: string): Promise<string | undefined> {
   const r = await git(['rev-parse', 'HEAD'], cwd);
   return r.code === 0 ? r.stdout.trim() : undefined;
