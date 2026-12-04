@@ -182,7 +182,7 @@ export function describeOp(op: SyncOp, tasks: Task[]): string {
 function subtaskBody(sub: Task, parent: Task): string {
   const L = [sub.description ?? sub.spec.goal ?? '', ''];
   if (sub.spec.acceptanceCriteria.length) L.push('**Acceptance criteria**', ...sub.spec.acceptanceCriteria.map(c => `- [ ] ${c.text}`), '');
-  L.push(`_Sub-task of "${parent.title}", created by Agentic PM (task ${sub.id})._`);
+  L.push(`_Sub-task of "${parent.title}", created by Proofboard (task ${sub.id})._`);
   return L.join('\n').trim();
 }
 
@@ -223,6 +223,6 @@ export function evidenceMarkdown(task: Task, opts: { heading?: string; closes?: 
     L.push('');
   }
   if (opts.closes) L.push(opts.closes, '');
-  L.push('_Posted by Agentic PM._');
+  L.push('_Posted by Proofboard._');
   return L.join('\n').trim() + '\n';
 }

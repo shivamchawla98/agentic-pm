@@ -42,7 +42,7 @@ export function githubTracker(gh: GhRunner, defaultRepo?: string): Tracker {
           await api('POST', `repos/${repo}/issues/${op.ref.number}/comments`, { body: op.body });
           return;
         case 'link_pr':
-          await api('POST', `repos/${repo}/issues/${op.ref.number}/comments`, { body: `Pull request: ${op.url}\n\n_Linked by Agentic PM._` });
+          await api('POST', `repos/${repo}/issues/${op.ref.number}/comments`, { body: `Pull request: ${op.url}\n\n_Linked by Proofboard._` });
           return;
         case 'set_state': {
           const patch: Record<RemoteState, object | undefined> = {
@@ -59,7 +59,7 @@ export function githubTracker(gh: GhRunner, defaultRepo?: string): Tracker {
             // Native sub-issues take the REST id (not the number).
             await api('POST', `repos/${repo}/issues/${op.parent.number}/sub_issues`, { sub_issue_id: i.id });
           } catch {
-            await api('POST', `repos/${repo}/issues/${op.parent.number}/comments`, { body: `Sub-task: #${i.number}\n\n_Linked by Agentic PM._` });
+            await api('POST', `repos/${repo}/issues/${op.parent.number}/comments`, { body: `Sub-task: #${i.number}\n\n_Linked by Proofboard._` });
           }
           return { tracker: 'github', id: String(i.number), number: i.number, url: i.html_url, repo };
         }

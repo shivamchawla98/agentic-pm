@@ -160,7 +160,7 @@ export class Integrations {
         label: LABEL[p], p,
         description: this.connections().find(c => c.provider === p) ? `connected: ${this.connections().find(c => c.provider === p)!.targetName}` : undefined,
       })),
-      { title: 'Agentic PM: connect a project tool' });
+      { title: 'Proofboard: connect a project tool' });
     if (!pick) return;
     const p = pick.p;
 
@@ -181,17 +181,17 @@ export class Integrations {
     let targets: { id: string; name: string }[];
     try {
       targets = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Agentic PM: connecting to ${LABEL[p]}…` },
+        { location: vscode.ProgressLocation.Notification, title: `Proofboard: connecting to ${LABEL[p]}…` },
         () => client.listTargets());
     } catch (e: any) {
-      vscode.window.showErrorMessage(`Agentic PM: ${LABEL[p]} rejected the token or request. ${e.message}`);
+      vscode.window.showErrorMessage(`Proofboard: ${LABEL[p]} rejected the token or request. ${e.message}`);
       return;
     }
     await this.context.secrets.store(this.tokenKey(p), token.trim());
     if (!targets.length) {
       vscode.window.showWarningMessage(p === 'notion'
-        ? 'Agentic PM: no databases visible. In Notion, open your database → ••• → Connections → add your integration.'
-        : `Agentic PM: no ${p === 'linear' ? 'teams' : 'projects'} found for this token.`);
+        ? 'Proofboard: no databases visible. In Notion, open your database → ••• → Connections → add your integration.'
+        : `Proofboard: no ${p === 'linear' ? 'teams' : 'projects'} found for this token.`);
       return;
     }
     const target = await vscode.window.showQuickPick(targets.map(t => ({ label: t.name, t })),
@@ -200,42 +200,42 @@ export class Integrations {
 
     let extra: Partial<Connection> = {};
     try { extra = (await client.prepare?.(target.t.id)) ?? {}; } catch (e: any) {
-      vscode.window.showErrorMessage(`Agentic PM: could not read ${LABEL[p]} schema. ${e.message}`);
+      vscode.window.showErrorMessage(`Proofboard: could not read ${LABEL[p]} schema. ${e.message}`);
       return;
     }
     if (p === 'notion' && !extra.doneField) {
-      vscode.window.showWarningMessage('Agentic PM: this database has no Status/Select with a "Done" option or a checkbox. Import works; marking done in Notion will not.');
+      vscode.window.showWarningMessage('Proofboard: this database has no Status/Select with a "Done" option or a checkbox. Import works; marking done in Notion will not.');
     }
     const conn: Connection = { provider: p, targetId: target.t.id, targetName: target.t.name, ...extra };
     await this.saveConnections([...this.connections().filter(c => c.provider !== p), conn]);
-    const now = await vscode.window.showInformationMessage(`Agentic PM: connected to ${LABEL[p]} (${conn.targetName}).`, 'Import now');
+    const now = await vscode.window.showInformationMessage(`Proofboard: connected to ${LABEL[p]} (${conn.targetName}).`, 'Import now');
     if (now) await this.sync(p);
   }
 
   async sync(only?: Provider) {
     const conns = this.connections().filter(c => !only || c.provider === only);
     if (!conns.length) {
-      const go = await vscode.window.showInformationMessage('Agentic PM: no project tool connected in this workspace.', 'Connect');
+      const go = await vscode.window.showInformationMessage('Proofboard: no project tool connected in this workspace.', 'Connect');
       if (go) await this.connect();
       return;
     }
     for (const conn of conns) {
       const client = await this.client(conn.provider);
-      if (!client) { vscode.window.showWarningMessage(`Agentic PM: ${LABEL[conn.provider]} token missing. Run "Connect Project Tool".`); continue; }
+      if (!client) { vscode.window.showWarningMessage(`Proofboard: ${LABEL[conn.provider]} token missing. Run "Connect Project Tool".`); continue; }
       let items: ExternalItem[];
       try {
         items = await vscode.window.withProgress(
-          { location: vscode.ProgressLocation.Notification, title: `Agentic PM: fetching from ${LABEL[conn.provider]}…` },
+          { location: vscode.ProgressLocation.Notification, title: `Proofboard: fetching from ${LABEL[conn.provider]}…` },
           () => client.fetchOpen(conn));
       } catch (e: any) {
-        vscode.window.showErrorMessage(`Agentic PM: ${LABEL[conn.provider]} fetch failed. ${e.message}`);
+        vscode.window.showErrorMessage(`Proofboard: ${LABEL[conn.provider]} fetch failed. ${e.message}`);
         continue;
       }
       const known = new Set(this.store.tasks
         .filter(t => t.source?.type === 'external' && t.source.provider === conn.provider)
         .map(t => (t.source as any).id));
       const fresh = items.filter(i => !known.has(i.id));
-      if (!fresh.length) { vscode.window.showInformationMessage(`Agentic PM: nothing new in ${LABEL[conn.provider]}.`); continue; }
+      if (!fresh.length) { vscode.window.showInformationMessage(`Proofboard: nothing new in ${LABEL[conn.provider]}.`); continue; }
       const picks = await vscode.window.showQuickPick(
         fresh.map(i => ({ label: i.title, description: i.priority, detail: i.description?.slice(0, 120), picked: true, i })),
         { canPickMany: true, title: `Import ${fresh.length} items from ${LABEL[conn.provider]} (${conn.targetName})` });
@@ -244,13 +244,13 @@ export class Integrations {
         title: i.title, description: i.description, priority: i.priority,
         source: { type: 'external' as const, provider: conn.provider, id: i.id, url: i.url },
       })));
-      vscode.window.showInformationMessage(`Agentic PM: imported ${picks.length} from ${LABEL[conn.provider]}.`);
+      vscode.window.showInformationMessage(`Proofboard: imported ${picks.length} from ${LABEL[conn.provider]}.`);
     }
   }
 
   async disconnect() {
     const conns = this.connections();
-    if (!conns.length) { vscode.window.showInformationMessage('Agentic PM: nothing connected.'); return; }
+    if (!conns.length) { vscode.window.showInformationMessage('Proofboard: nothing connected.'); return; }
     const pick = await vscode.window.showQuickPick(conns.map(c => ({ label: LABEL[c.provider], description: c.targetName, c })),
       { title: 'Disconnect which tool?' });
     if (!pick) return;
@@ -258,7 +258,7 @@ export class Integrations {
     const forget = await vscode.window.showQuickPick(['Keep saved token (other workspaces may use it)', 'Delete saved token'],
       { title: `${LABEL[pick.c.provider]} token` });
     if (forget === 'Delete saved token') await this.context.secrets.delete(this.tokenKey(pick.c.provider));
-    vscode.window.showInformationMessage(`Agentic PM: disconnected ${LABEL[pick.c.provider]}.`);
+    vscode.window.showInformationMessage(`Proofboard: disconnected ${LABEL[pick.c.provider]}.`);
   }
 
   /** Called when a task reaches done. Updating the external tool is visible to others, so always ask. */
@@ -276,9 +276,9 @@ export class Integrations {
       await client.markDone(conn, src.id);
       (this.store.get(task.id)?.log ?? []).push({ at: new Date().toISOString(), text: `Marked done in ${LABEL[src.provider]}` });
       await this.store.save();
-      vscode.window.showInformationMessage(`Agentic PM: marked done in ${LABEL[src.provider]}.`);
+      vscode.window.showInformationMessage(`Proofboard: marked done in ${LABEL[src.provider]}.`);
     } catch (e: any) {
-      vscode.window.showErrorMessage(`Agentic PM: ${LABEL[src.provider]} update failed. ${e.message}`);
+      vscode.window.showErrorMessage(`Proofboard: ${LABEL[src.provider]} update failed. ${e.message}`);
     }
   }
 

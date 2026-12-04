@@ -2,7 +2,7 @@ name: Release
 
 # Push a tag vX.Y.Z that matches package.json's version. This builds the .vsix, attaches it to a GitHub pre-release
 # with the CHANGELOG entry as notes, and publishes it as a pre-release to the VS Code Marketplace and Open VSX when
-# the VSCE_PAT / OVSX_PAT secrets are set (each is skipped otherwise).
+# the VSCE_PAT / OVSX_PAT secrets are set (each is skipped otherwise). Publisher: vumble.
 
 on:
   push:
@@ -32,13 +32,22 @@ jobs:
             exit 1
           fi
           echo "version=${version}" >> "$GITHUB_OUTPUT"
-          echo "vsix=agentic-pm-${version}.vsix" >> "$GITHUB_OUTPUT"
+          echo "vsix=proofboard-${version}.vsix" >> "$GITHUB_OUTPUT"
 
       - name: Unit tests
         run: npm test
 
       - name: Build the .vsix
         run: npx vsce package --no-dependencies --pre-release --out "${{ steps.meta.outputs.vsix }}"
+
+      # The marketplaces get macOS and Linux builds only, so Windows users aren't offered a build that doesn't
+      # work there yet. The GitHub release keeps the universal .vsix for sideloading.
+      - name: Build the marketplace .vsix files (macOS, Linux)
+        run: |
+          mkdir -p dist-targets
+          for t in darwin-arm64 darwin-x64 linux-x64 linux-arm64; do
+            npx vsce package --no-dependencies --pre-release --target "$t" --out "dist-targets/proofboard-${t}-${{ steps.meta.outputs.version }}.vsix"
+          done
 
       - name: Release notes from CHANGELOG.md
         run: |
@@ -63,18 +72,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           gh release create "${GITHUB_REF_NAME}" "${{ steps.meta.outputs.vsix }}" \
-            --title "Agentic PM ${{ steps.meta.outputs.version }}" --notes-file notes.md --prerelease --verify-tag
+            --title "Proofboard ${{ steps.meta.outputs.version }}" --notes-file notes.md --prerelease --verify-tag
 
       - name: Publish to the VS Code Marketplace
         env:
           VSCE_PAT: ${{ secrets.VSCE_PAT }}
         run: |
           if [ -z "$VSCE_PAT" ]; then echo "VSCE_PAT not set; skipping."; exit 0; fi
-          npx vsce publish --pre-release --packagePath "${{ steps.meta.outputs.vsix }}"
+          npx vsce publish --pre-release --packagePath dist-targets/*.vsix
 
       - name: Publish to Open VSX
         env:
           OVSX_PAT: ${{ secrets.OVSX_PAT }}
         run: |
           if [ -z "$OVSX_PAT" ]; then echo "OVSX_PAT not set; skipping."; exit 0; fi
-          npx --yes ovsx@0.10.6 publish "${{ steps.meta.outputs.vsix }}" --pre-release
+          for f in dist-targets/*.vsix; do npx --yes ovsx@0.10.6 publish "$f" --pre-release; done

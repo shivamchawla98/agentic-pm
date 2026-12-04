@@ -6,21 +6,21 @@ import { run } from './proc';
 /** Integration: pull open GitHub issues for this repo into the board, via the `gh` CLI. */
 export async function importIssues(store: TaskStore) {
   const root = store.root;
-  if (!root) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+  if (!root) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return; }
 
   const res = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: 'Agentic PM: fetching GitHub issues…' },
+    { location: vscode.ProgressLocation.Notification, title: 'Proofboard: fetching GitHub issues…' },
     () => run('gh', ['issue', 'list', '--state', 'open', '--limit', '50', '--json', 'number,title,body,url,labels'], root.fsPath, 30_000),
   );
   if (res.code !== 0) {
-    vscode.window.showErrorMessage(`Agentic PM: gh failed. Is this folder a GitHub repo and are you logged in (gh auth status)? ${res.stderr.slice(0, 200)}`);
+    vscode.window.showErrorMessage(`Proofboard: gh failed. Is this folder a GitHub repo and are you logged in (gh auth status)? ${res.stderr.slice(0, 200)}`);
     return;
   }
 
   const issues: { number: number; title: string; body: string; url: string; labels: { name: string }[] }[] = JSON.parse(res.stdout || '[]');
   const known = new Set(store.tasks.filter(t => t.source?.type === 'github').map(t => (t.source as any).number));
   const fresh = issues.filter(i => !known.has(i.number));
-  if (!fresh.length) { vscode.window.showInformationMessage('Agentic PM: no new open issues.'); return; }
+  if (!fresh.length) { vscode.window.showInformationMessage('Proofboard: no new open issues.'); return; }
 
   const picks = await vscode.window.showQuickPick(
     fresh.map(i => ({ label: `#${i.number} ${i.title}`, detail: i.labels.map(l => l.name).join(', '), picked: true, i })),
@@ -34,7 +34,7 @@ export async function importIssues(store: TaskStore) {
     priority: i.labels.some(l => /bug|urgent|p0|p1|critical/i.test(l.name)) ? 'high' as const : 'medium' as const,
     source: { type: 'github' as const, number: i.number, url: i.url },
   })));
-  vscode.window.showInformationMessage(`Agentic PM: imported ${picks.length} issue${picks.length === 1 ? "" : "s"}.`);
+  vscode.window.showInformationMessage(`Proofboard: imported ${picks.length} issue${picks.length === 1 ? "" : "s"}.`);
 }
 
 export function openIssue(task: Task) {

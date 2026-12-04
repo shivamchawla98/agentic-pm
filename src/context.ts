@@ -11,7 +11,7 @@ export { shq, MCP_NAME };
 export function renderTaskContext(task: Task, tasks: Task[]): string {
   const m = byId(tasks);
   const L: string[] = [];
-  L.push(`# Agentic PM task ${task.id}: ${task.title}`, '');
+  L.push(`# Proofboard task ${task.id}: ${task.title}`, '');
   L.push(`Status: ${STATUS_LABEL[task.status]} · Priority: ${task.priority}${task.owner ? ` · Owner: ${task.owner}` : ''}`, '');
   if (task.spec.goal) L.push('## Goal', task.spec.goal, '');
   if (task.description) L.push('## Description', task.description, '');
@@ -50,7 +50,7 @@ export function renderTaskContext(task: Task, tasks: Task[]): string {
 
 export function buildPrompt(task: Task): string {
   return [
-    `Work on Agentic PM task ${task.id}: ${task.title}.`,
+    `Work on Proofboard task ${task.id}: ${task.title}.`,
     'Your full task context (goal, acceptance criteria, memory, reporting rules) has been loaded into this session.',
     `Start by calling the agentic-pm MCP tool get_task with id "${task.id}", then do the work.`,
     'Report progress, decisions and completion only through the agentic-pm MCP tools.',
@@ -123,7 +123,7 @@ export function contextualPrompt(task: Task, tasks: Task[], instruction: string,
 
 export function feedbackPrompt(task: Task, feedback: string): string {
   return [
-    `Review feedback on Agentic PM task ${task.id} (${task.title}):`,
+    `Review feedback on Proofboard task ${task.id} (${task.title}):`,
     feedback.trim(),
     'Address this feedback, then call request_review again with an updated summary and per-criterion evidence.',
   ].join('\n\n');

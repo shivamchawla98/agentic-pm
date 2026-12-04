@@ -99,7 +99,7 @@ export function startAcp(o: AcpRunOptions): AcpRun {
       return;
     }
     // We advertise no fs/terminal capabilities, so agents use their own tools.
-    send({ id: m.id, error: { code: -32601, message: `Method not supported by Agentic PM: ${m.method}` } });
+    send({ id: m.id, error: { code: -32601, message: `Method not supported by Proofboard: ${m.method}` } });
   };
 
   let buf = '';

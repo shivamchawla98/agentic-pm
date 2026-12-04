@@ -5,14 +5,14 @@ import { askClaude, run } from './proc';
 /** Use case 5: a standup / status report written by Claude from tasks and recent git history. */
 export async function generateReport(store: TaskStore) {
   const root = store.root;
-  if (!root) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+  if (!root) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return; }
 
   const kind = await vscode.window.showQuickPick(
     [
       { label: 'Daily standup', detail: 'Yesterday / today / blockers', days: 1 },
       { label: 'Weekly status', detail: 'Progress, risks, next week', days: 7 },
     ],
-    { title: 'Agentic PM: which report?' },
+    { title: 'Proofboard: which report?' },
   );
   if (!kind) return;
 
@@ -37,11 +37,11 @@ export async function generateReport(store: TaskStore) {
   let md: string;
   try {
     md = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: 'Agentic PM: Claude is writing the report…' },
+      { location: vscode.ProgressLocation.Notification, title: 'Proofboard: Claude is writing the report…' },
       () => askClaude(prompt, root.fsPath),
     );
   } catch (e: any) {
-    vscode.window.showErrorMessage(`Agentic PM: report failed. ${e.message}`);
+    vscode.window.showErrorMessage(`Proofboard: report failed. ${e.message}`);
     return;
   }
 

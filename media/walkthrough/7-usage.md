@@ -1,6 +1,6 @@
 # Share how it's going
 
-**Agentic PM: Usage Report** builds a report from your ledger for the last 7, 14 or 28 days:
+**Proofboard: Usage Report** builds a report from your ledger for the last 7, 14 or 28 days:
 
 - share of review decisions that were *Accept*
 - tasks reaching Done by override instead of evidence

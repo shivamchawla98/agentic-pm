@@ -40,7 +40,7 @@ export function boardHtml(cspSource: string, nonce: string): string {
 </style></head>
 <body>
 <header>
-  <h1>Agentic PM Board</h1>
+  <h1>Proofboard</h1>
   <button id="plan">✨ Plan from goal</button>
   <button id="add" class="primary">+ Add task</button>
 </header>
