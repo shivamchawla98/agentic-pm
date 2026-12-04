@@ -7,7 +7,7 @@ import * as path from 'path';
 export interface ExecResult { stdout: string; stderr: string; code: number; }
 
 /** Extension hosts often start without the user's shell PATH, so add common bin dirs. */
-function envWithPath(): NodeJS.ProcessEnv {
+export function envWithPath(): NodeJS.ProcessEnv {
   const extra = [path.join(os.homedir(), '.local', 'bin'), '/opt/homebrew/bin', '/usr/local/bin'];
   return { ...process.env, PATH: [...extra, process.env.PATH ?? ''].join(path.delimiter) };
 }

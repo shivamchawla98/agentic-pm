@@ -1,95 +1,115 @@
 # Agentic PM
 
-Project management inside the editor, where tasks can be handed to an AI agent (Claude Code).
-Tasks live in `.agentic-pm/tasks.json` in your workspace, so humans, the extension, and agents all
-read and write the same file.
+**Tasks any coding agent can pick up, prove finished, and report back.**
 
-## Milestone 1 — the work ledger (v0.2)
+A task board inside VS Code, built for handing work to AI coding agents (Claude Code, Codex, or any
+[Agent Client Protocol](https://agentclientprotocol.com) agent) and reviewing what comes back. Tasks live in
+`.agentic-pm/tasks.json` in your repo, so you, the extension and the agents all work from the same file.
 
-See [docs/PRD.md](docs/PRD.md) for the product direction.
+![The Agentic PM board](docs/images/board.png)
 
-- **Task schema v2** (`.agentic-pm/tasks.json`, `{ "version": 2, "tasks": [...] }`): status
-  `backlog | ready | running | needs_input | review | done | failed | cancelled`, goal, acceptance criteria,
-  dependencies, owner vs executor, checks, protected paths, budget, memory, log. v1 files migrate automatically.
-- **Dependencies**: blocked tasks show a lock; *Start Next Ready Task* (▷ in the Tasks view) picks the highest-priority
-  Ready task whose dependencies are all Done/Cancelled. Cycles are rejected.
-- **Task details form**: ✎ on any task — spec, criteria, dependencies, agent/model, budget, checks, protected paths, memory.
-- **Board MCP server**: the extension serves MCP on `127.0.0.1` (bearer-token protected) with tools
-  `list_tasks`, `get_task`, `next_ready_task`, `update_status`, `report_progress`, `add_memory`, `request_review`,
-  `create_subtask`. Agents launched from the board are wired to it automatically; it is also registered with VS Code
-  so Copilot/agent mode can use it. Agents **cannot** mark tasks Done — they `request_review`.
-- **Task memory**: decisions/constraints/failed approaches are injected into every agent session via a Claude Code
-  `SessionStart` hook (startup, resume, and after compaction), and kept current as the task changes.
-- **Board columns**: Backlog · Ready · In progress · Review · Done.
+- **Hand a task to an agent.** It gets the goal, acceptance criteria and task memory, runs in its own git worktree
+  with its own ports, and reports through the board's MCP server. Run several in parallel.
+- **"Done" needs evidence.** Checks must pass, protected files must be untouched and every acceptance criterion
+  verified before a task can reach Done. Overrides are allowed, with the reason recorded.
+- **Review in one place.** Spec, criteria with evidence, check output, diff, runs and cost. Accept merges the
+  branch; Request changes resumes the same agent session with your feedback.
+- **Cost and budgets** per run and per task, with a hard stop at the budget.
+- **Sync with GitHub and Linear**: status, sub-issues, PRs with evidence and done reports, every write confirmed first.
+- **Bring your plan**: import Kiro, Spec Kit or Task Master tasks, GitHub/Linear issues or TODO comments, or plan
+  tasks from a goal.
 
-Tests: `npm test` (28 unit + MCP-client tests), `npm run test:browser` (board + task form in headless Chromium),
-`npm run e2e` (real Claude Code completes a task through MCP; costs ~$0.10).
+> **Status: pre-release (0.x).** Used daily by its author; looking for design partners. macOS and Linux.
+> Windows is not supported yet.
 
-## Use cases
+## Install
 
-| # | Use case | How |
-|---|----------|-----|
-| 1 | **Task board** with status groups (Todo / Doing / Done), priority, description, activity log | Sidebar → Agentic PM. Click a task for all its actions. |
-| 2 | **Agent runs a task** | ▶ on a task. Opens a terminal running Claude Code with the task's full context. When it finishes, the agent marks the task done and logs a one-line summary. |
-| 3 | **Plan from a goal** | ✨ in the view title. Describe a goal; Claude reads the codebase and proposes 3–8 tasks; untick what you don't want. |
-| 4 | **TODO/FIXME comments → tasks** | `…` menu → Import TODO/FIXME. Click a task → *Go to TODO in code*. FIXMEs import as high priority. |
-| 5 | **Standup / weekly report** | Report icon in the view title. Claude writes Markdown from tasks + recent git commits, saved to `.agentic-pm/reports/`. |
+1. Download `agentic-pm-<version>.vsix` from the latest [release](https://github.com/shivamchawla98/agentic-pm/releases)
+   (or the file you were sent).
+2. Install it: **Extensions** view → `…` → **Install from VSIX…**, or
 
-## Kanban board
+   ```bash
+   code --install-extension agentic-pm-0.5.0.vsix
+   ```
 
-Board icon in the Tasks view title (or *Agentic PM: Open Kanban Board*). Drag cards between Todo / Doing / Done;
-▶ runs an agent in place, ⑂ runs it in an isolated worktree, ⋯ (or double-click) opens all actions. Live-updates
-when agents edit `tasks.json`.
+3. Reload. The **Get started with Agentic PM** walkthrough opens; reopen it any time with **Agentic PM: Get Started**.
 
-## Parallel isolated agents
+Needs VS Code 1.101 or later, `git`, and at least one agent CLI, signed in:
 
-*Run Agent in Isolated Worktree* (⑂) or *Run Agents in Parallel* (up to 5) gives each task its own
-`git worktree` at `../<repo>-agents/<branch>` on branch `task/<id>-<slug>`. Agents only touch their worktree,
-commit on their branch, and update the **main** `tasks.json` by absolute path, so the board stays in sync.
+| Agent | Install | Notes |
+|---|---|---|
+| Claude Code | `claude` CLI | Also used for *Plan from goal* and reports. Gets live hooks: protected files are refused before the edit. |
+| Codex | `codex` CLI, then `codex login` | Set `agenticPm.codexModel` if your account needs a specific model. |
+| Any ACP agent | e.g. Gemini CLI, `claude-agent-acp` | Set `agenticPm.acpCommand` / `agenticPm.acpArgs`. Runs headless. |
 
-The **Agents (isolated)** view shows each one with commits ahead and uncommitted file count:
-- **Review** → full diff (committed + uncommitted) in an editor
-- **Merge** → local `git merge --no-ff` after a confirmation (refuses if your working copy has changes; never pushes)
-- **Remove** → `git worktree remove` (blocked if it has uncommitted work; branch is kept)
-- **Open in new window** → inspect or continue the agent's work by hand
+Optional: `gh` (signed in) for GitHub issues, sync and pull requests; a Linear personal API key for Linear.
 
-## Integrations
+## Your first 5 minutes
 
-- **GitHub Issues** (via `gh`): import open issues as tasks (bug/urgent labels → high priority).
-  When a GitHub task reaches *done* (by you or by an agent), you're asked before the issue is closed — never automatic.
-- **Linear / Asana / Notion**: *Connect Project Tool* → paste an API token → pick a team (Linear), project (Asana) or
-  database (Notion). *Import from Connected Project Tools* pulls open items. When an imported task is done you're asked
-  before it's marked done in the tool.
-  - Tokens are stored in VS Code SecretStorage (OS keychain), never in settings or files.
-  - Linear: *Settings → Security & access → Personal API keys*. Done = first "completed" workflow state.
-  - Asana: *My settings → Apps → Developer console → Personal access token*. Done = `completed: true`.
-  - Notion: create an internal integration at notion.so/my-integrations and **share the database with it**.
-    Done = a Status/Select option named Done/Complete/Shipped…, or else the first checkbox property.
-- **Git branches**: *Start Task on Git Branch* creates/switches to `task/<id>-<slug>` and moves the task to Doing.
-- **Status bar**: live `N doing · M todo` count.
+Open a git repo you don't mind an agent changing.
 
-## Requirements
+1. **Open the board**: *Agentic PM: Open Kanban Board*, or the board icon in the **Agentic PM** sidebar.
+2. **Add a task** (`+ Add task`), small and checkable, e.g. "Fix the off-by-one in `paginate()`".
+3. **Make it verifiable**: ✎ on the card. Add one acceptance criterion, a check (`npm test`) and, if you like, a
+   protected path (`test/**`) and a budget ($1).
+4. **Run it**: ⑂ on the card runs the task's agent (or `agenticPm.defaultAgent`) in an isolated worktree, a folder
+   next to your repo at `../<repo>-agents/`. *Run Agent With…* picks another agent. The repo needs at least one commit.
+   Keep working; you'll get a notification when it needs you or asks for review.
+5. **Review**: 👁 on the card. Verify runs your checks and diffs the branch. **Accept** merges it and moves the task
+   to Done, **Request changes** sends your notes back to the same session, **Reject** keeps the branch and records
+   why.
 
-- `claude` CLI (Claude Code) — used headless for planning/reports and interactively for agent runs.
-- `gh` CLI, logged in — only for GitHub features.
+Then try **Run Agents in Parallel** on two independent tasks, or **Import Spec Tasks** if you use Kiro, Spec Kit or
+Task Master.
+
+## Where your data goes
+
+- Tasks, runs, memory and reports stay in `.agentic-pm/` in your repo. Commit it to share the board, or ignore it.
+- The board's MCP server listens on `127.0.0.1` only, behind a random bearer token.
+- Agents talk to their own providers under your accounts. The extension adds no service of its own and no telemetry.
+- GitHub and Linear are written to only when you sync or create a PR, and each write is listed for you to confirm.
+  API keys are kept in VS Code's SecretStorage (your OS keychain).
+- **Usage Report** builds an anonymous summary (counts, rates and durations, no titles, paths or text) on your
+  machine. It's only shared if you send it.
+
+## Feedback
+
+Design partners: see [docs/design-partners.md](docs/design-partners.md). Bugs and ideas:
+[issues](https://github.com/shivamchawla98/agentic-pm/issues). What changed in each version: [CHANGELOG](CHANGELOG.md).
+Product direction: [docs/PRD.md](docs/PRD.md).
 
 ## Settings
 
 - `agenticPm.model` — model alias for Claude calls (default `sonnet`). Planning/report calls cost roughly $0.10–0.20 each on sonnet; `haiku` is cheaper.
-- `agenticPm.claudePath` — override the `claude` binary location.
+- `agenticPm.claudePath`, `agenticPm.codexPath`, `agenticPm.acpCommand` — agent binaries.
+- `agenticPm.agentMode`, `agenticPm.headlessPermissionMode`, `agenticPm.allowedTools`, `agenticPm.codexSandbox` — how agents run.
+- `agenticPm.provisionEnv`, `agenticPm.portBase`, `agenticPm.portsPerTask` — per-task environments.
+- `agenticPm.telemetry`, `agenticPm.prices` — cost.
 
 ## Develop
 
 ```bash
 npm install
-npm test          # compiles + unit tests for parsing helpers
-# F5 in VS Code, or run inside the fork:
-~/code/vscode/scripts/code.sh --extensionDevelopmentPath="$PWD" ~/code/agentic-pm-playground
+npm test               # tsc to out/ + unit tests (real git repos, MCP client, hook commands)
+npm run test:browser   # board, task form and review webviews in headless Chromium
+npm run e2e            # real Claude/Codex/ACP runs; costs about $0.10 each
+npm run package        # type-check, bundle to dist/extension.js with esbuild, build the .vsix
 ```
+
+F5 builds the bundle and opens an Extension Development Host. With watch mode, run `npm run watch` (types) and
+`npm run watch:bundle` (the code the host loads) together.
+
+Releases: bump `version` in package.json, add a CHANGELOG entry, then push a tag `vX.Y.Z`. The
+[release workflow](.github/workflows/release.yml) builds the `.vsix`, attaches it to a GitHub release and, when the
+`VSCE_PAT` / `OVSX_PAT` secrets are set, publishes it as a pre-release to the VS Code Marketplace and Open VSX.
 
 ## Layout
 
-`src/types.ts` model · `store.ts` JSON persistence + change/complete events · `tree.ts` sidebar ·
-`board.ts` Kanban webview · `agent.ts` · `worktrees.ts` isolated agents + Agents view · `plan.ts` · `todos.ts` ·
+`schema.ts` task schema v2 · `ledger.ts` single writer of tasks.json · `graph.ts` dependencies · `evidence.ts` Done gate,
+Verify, git diff/fingerprint · `hooks.ts` Claude hooks → status/runs/protected paths · `mcpServer.ts` board MCP + hook
+endpoint · `context.ts` per-run agent files · `review.ts`/`reviewHtml.ts` review view · `store.ts` VS Code wrapper · `tree.ts` sidebar ·
+`board.ts` Kanban webview · `agent.ts` launching · `agents.ts` adapters + event model · `acp.ts` ACP client ·
+`runner.ts` headless runs, budgets · `sync.ts` sync planning + evidence summary · `trackers.ts` GitHub/Linear clients ·
+`syncEngine.ts` collect/apply · `syncUi.ts` sync, PR and spec-import commands · `specImport.ts` Kiro/Spec Kit/Task Master · `env.ts` per-task environments · `cost.ts` cost/telemetry/quota · `worktrees.ts` isolated agents + Agents view · `plan.ts` · `todos.ts` ·
 `report.ts` · `github.ts` · `integrations.ts` Linear/Asana/Notion clients · `git.ts` · `proc.ts` CLI runner ·
 `util.ts`, `mappers.ts` pure helpers (unit-tested).

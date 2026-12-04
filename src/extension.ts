@@ -1,29 +1,40 @@
 import * as vscode from 'vscode';
+import * as path from 'path';
 import { TaskStore } from './store';
 import { TaskTreeProvider, taskFromArg } from './tree';
 import {
   Priority, Status, Task, NEXT_STATUS, STATUSES, STATUS_LABEL, MEMORY_KINDS, MemoryKind, TERMINAL, ACTIVE,
 } from './schema';
 import { nextReady, wouldCycle } from './graph';
-import { runAgentOnTask, setMcp, getMcp } from './agent';
+import { runAgentOnTask, setMcp, getMcp, applyOtel, stopAgent, pickAgent as pickAdapter, onQuota, latestQuota, liveRunFor } from './agent';
+import { parseOtlpMetrics, spendSummary, fmtUsd } from './cost';
 import { startMcpServer, RunningMcp } from './mcpServer';
 import { refreshContextFile } from './context';
 import { planFromGoal } from './plan';
 import { importTodos, openTodoLocation } from './todos';
 import { generateReport } from './report';
-import { importIssues, offerCloseIssue, openIssue } from './github';
+import { usageReport, usageMarkdown } from './usage';
+import { importIssues, openIssue } from './github';
+import { syncTrackers, resolveConflicts, onLinkedStatusChange, createPullRequest, importSpecs } from './syncUi';
+import { trackerRef } from './sync';
 import { startTaskOnBranch } from './git';
 import { BoardPanel } from './board';
 import { TaskFormPanel } from './taskForm';
 import { Integrations } from './integrations';
 import {
-  AgentsProvider, agentTask, runAgentIsolated, runManyIsolated, reviewAgent, mergeAgent, removeAgent, openAgentWindow,
+  AgentsProvider, agentTask, runAgentIsolated, runManyIsolated, reviewAgent, removeAgent, openAgentWindow, releaseEnv,
 } from './worktrees';
+import { handleHook } from './hooks';
+import { ReviewPanel, verifyTask, acceptTask, markDone } from './review';
+import { gate } from './evidence';
+import { osNotify } from './notify';
 
 let server: RunningMcp | undefined;
 
 export async function activate(context: vscode.ExtensionContext) {
   const store = new TaskStore();
+  // Every human "move to Done" is evidence-gated with Verify / Review / Override choices (PRD R10).
+  store.doneGuard = t => markDone(store, t);
   await store.load();
 
   // ---- MCP server: agents (and VS Code's own chat) read/write the board through it (PRD R19) ----
@@ -34,7 +45,18 @@ export async function activate(context: vscode.ExtensionContext) {
     setMcp(undefined);
     if (store.ledger) {
       try {
-        server = await startMcpServer(store.ledger, { agentName: 'agent' });
+        const ledger = store.ledger;
+        server = await startMcpServer(ledger, {
+          agentName: 'agent',
+          // Claude Code hooks from agent runs: live status, run records, protected-path blocking (PRD R10/R12/R16).
+          onHook: (q, payload) => handleHook({ ledger, root: path.dirname(path.dirname(ledger.file)) }, q, payload),
+          // Claude Code OpenTelemetry metrics tagged with task/run ids: live per-run cost (PRD R17).
+          onOtel: async body => {
+            for (const d of parseOtlpMetrics(body)) {
+              if (ledger.get(d.taskId)?.runs.some(r => r.id === d.runId)) await applyOtel(store, d.taskId, d.runId, d.costUsd, d.tokens);
+            }
+          },
+        });
         setMcp(server);
       } catch (e: any) {
         vscode.window.showErrorMessage(`Agentic PM: could not start the task server. ${e?.message ?? e}`);
@@ -68,6 +90,26 @@ export async function activate(context: vscode.ExtensionContext) {
     status.show();
   };
 
+  // ---- Spend gauge (PRD R17): today / 7 days from run records, plus Claude's own quota report when known ----
+  const spend = vscode.window.createStatusBarItem(vscode.StatusBarAlignment.Left, 49);
+  spend.command = 'agenticPm.openBoard';
+  const refreshSpend = () => {
+    const s = spendSummary(store.tasks);
+    const q = latestQuota();
+    const tilde = s.estimated ? '~' : '';
+    spend.text = `$(credit-card) ${tilde}${fmtUsd(s.today)} today`;
+    const md = new vscode.MarkdownString(undefined, true);
+    md.appendMarkdown(`**Agent spend** (from run records)\n\n- Today: ${tilde}${fmtUsd(s.today)}\n- Last 7 days: ${tilde}${fmtUsd(s.week)}\n`);
+    if (s.estimated) md.appendMarkdown('\n~ includes estimates (tokens × your configured prices)\n');
+    if (q) {
+      md.appendMarkdown(`\n**Claude plan usage** (as reported by Claude Code at ${q.at.slice(11, 16)})\n`);
+      for (const w of q.windows) md.appendMarkdown(`\n- ${w.name.replace(/_/g, ' ')}: ${Math.round(w.utilization * 100)}%${w.resetsAt ? ` (resets ${new Date(w.resetsAt * 1000).toLocaleString()})` : ''}`);
+    } else md.appendMarkdown('\nPlan quota: not reported yet (Claude reports it in headless runs).');
+    spend.tooltip = md;
+    if (store.tasks.some(t => t.runs.length)) spend.show(); else spend.hide();
+  };
+  context.subscriptions.push(spend, onQuota(() => refreshSpend()));
+
   // ---- Keep injected agent context current as tasks change (PRD R18) ----
   const refreshContexts = () => {
     const root = store.root?.fsPath;
@@ -78,25 +120,43 @@ export async function activate(context: vscode.ExtensionContext) {
       }
     }
   };
-  store.onDidChange(() => { refreshStatus(); refreshContexts(); });
+  store.onDidChange(() => { refreshStatus(); refreshSpend(); refreshContexts(); });
 
-  // ---- Notifications when an agent needs the human (PRD R16, MCP-driven part) ----
+  // ---- Live status notifications (PRD R16) and auto-verify on review (PRD R10) ----
   store.onDidChangeStatus(async ({ task, to }) => {
+    // Finished tasks give back their environment: teardown script, port block (PRD R5).
+    if ((to === 'done' || to === 'cancelled') && store.get(task.id)?.env) await releaseEnv(store, store.get(task.id)!);
     if (to !== 'needs_input' && to !== 'review') return;
-    const text = to === 'needs_input' ? `Agent needs input: "${task.title}"` : `Ready for review: "${task.title}"`;
-    const pick = await vscode.window.showInformationMessage(`Agentic PM — ${text}`, 'Open task');
-    if (pick) TaskFormPanel.show(store, store.get(task.id) ?? task);
+    const cfg = vscode.workspace.getConfiguration('agenticPm');
+    let text: string;
+    if (to === 'needs_input') {
+      text = `Agent needs input: "${task.title}"`;
+    } else {
+      const t = store.get(task.id) ?? task;
+      if ((t.checks.length || t.protectedPaths.length) && cfg.get<boolean>('autoVerify', true) && vscode.workspace.isTrusted) {
+        await verifyTask(store, t, { by: 'auto', quiet: true });
+      }
+      const g = gate(store.get(task.id) ?? t);
+      text = `Ready for review: "${task.title}"${g.required ? (g.ok ? ' — evidence passes' : ` — ${g.reasons.length} item(s) to resolve`) : ''}`;
+    }
+    if (cfg.get<boolean>('osNotifications', true) && !vscode.window.state.focused) osNotify('Agentic PM', text);
+    const pick = await vscode.window.showInformationMessage(`Agentic PM — ${text}`, to === 'review' ? 'Open review' : 'Open task');
+    const cur = store.get(task.id) ?? task;
+    if (pick === 'Open review') ReviewPanel.show(store, cur);
+    else if (pick) TaskFormPanel.show(store, cur);
   });
 
   const integrations = new Integrations(context, store);
-  store.onDidComplete(t => {
-    offerCloseIssue(store, t);
-    integrations.offerMarkDone(t);
+  store.onDidComplete(t => { integrations.offerMarkDone(t); });
+  // Linked GitHub/Linear issues follow the task (PRD R21): offered at review/done, automatic with auto-sync.
+  store.onDidChangeStatus(({ task }) => {
+    const t = store.get(task.id);
+    if (t && trackerRef(t)) void onLinkedStatusChange(store, integrations, t);
   });
 
   /** Commands from the tree pass a node; from the palette there is none, so ask. */
   const pickTask = async (arg: unknown, filter?: (t: Task) => boolean): Promise<Task | undefined> => {
-    const t = taskFromArg(arg);
+    const t = taskFromArg(arg) ?? agentTask(arg);
     if (t) return store.get(t.id);
     const list = store.tasks.filter(filter ?? (() => true));
     if (!list.length) { vscode.window.showInformationMessage('Agentic PM: no matching tasks.'); return; }
@@ -132,7 +192,11 @@ export async function activate(context: vscode.ExtensionContext) {
     type Action = vscode.QuickPickItem & { run: () => any };
     const actions: Action[] = [
       { label: '$(edit) Open details (spec, criteria, dependencies, memory)', run: () => TaskFormPanel.show(store, t) },
+      { label: '$(eye) Review (diff, checks, criteria, runs)', run: () => ReviewPanel.show(store, t) },
+      ...(t.checks.length || t.protectedPaths.length ? [{ label: '$(beaker) Verify (run checks + protected-files check)', run: () => verifyTask(store, t) }] : []),
+      ...(liveRunFor(t.id) ? [{ label: '$(debug-stop) Stop the running agent', run: () => stopAgent(store, t) }] : []),
       { label: '$(play) Run agent on this task', run: () => runAgentOnTask(store, t) },
+      { label: '$(hubot) Run with a different agent…', run: () => runWith(t) },
       { label: '$(repo-forked) Run agent in an isolated worktree', run: () => runAgentIsolated(store, t) },
       { label: '$(git-branch) Start on a git branch (by hand)', run: () => startTaskOnBranch(store, t) },
       { label: `$(arrow-right) Move to ${STATUS_LABEL[NEXT_STATUS[t.status]]}`, run: () => store.setStatus(t.id, NEXT_STATUS[t.status]) },
@@ -142,6 +206,9 @@ export async function activate(context: vscode.ExtensionContext) {
     ];
     if (t.source?.type === 'todo') actions.push({ label: '$(go-to-file) Go to TODO in code', run: () => openTodoLocation(store, t) });
     if (t.source?.type === 'github') actions.push({ label: '$(github) Open issue on GitHub', run: () => openIssue(t) });
+    if (t.branch) actions.push({ label: t.prUrl ? '$(git-pull-request) Open pull request' : '$(git-pull-request) Create pull request (spec, evidence, cost in the body)', run: () => createPullRequest(store, integrations, t) });
+    if (trackerRef(t)) actions.push({ label: '$(sync) Sync with its issue (status, sub-issues, PR, report)', run: () => syncTrackers(store, integrations, { only: [t.id] }) });
+    if (t.sync?.conflicts?.length) actions.push({ label: `$(warning) Resolve ${t.sync.conflicts.length} sync conflict(s)`, run: () => resolveConflicts(store) });
     if (t.source?.type === 'external' && t.source.url) {
       actions.push({ label: `$(link-external) Open in ${t.source.provider}`, run: () => integrations.openExternal(t) });
     }
@@ -165,10 +232,15 @@ export async function activate(context: vscode.ExtensionContext) {
   });
 
   cmd('agenticPm.runAgent', async (arg: unknown) => { const t = await pickTask(arg, x => !TERMINAL.includes(x.status)); if (t) await runAgentOnTask(store, t); });
+  cmd('agenticPm.runAgentWith', async (arg: unknown) => { const t = await pickTask(arg, x => !TERMINAL.includes(x.status)); if (t) await runWith(t); });
+  cmd('agenticPm.stopAgent', async (arg: unknown) => { const t = await pickTask(arg, x => !!liveRunFor(x.id)); if (t) await stopAgent(store, t); });
   cmd('agenticPm.startTask', async (arg: unknown) => { const t = await pickTask(arg); if (t) await startTaskOnBranch(store, t); });
   cmd('agenticPm.cycleStatus', async (arg: unknown) => { const t = await pickTask(arg); if (t) await store.setStatus(t.id, NEXT_STATUS[t.status]); });
   cmd('agenticPm.setStatus', async (arg: unknown) => { const t = await pickTask(arg); if (t) await setStatusPick(t); });
   cmd('agenticPm.markDone', async (arg: unknown) => { const t = await pickTask(arg, x => !TERMINAL.includes(x.status)); if (t) await store.setStatus(t.id, 'done'); });
+  cmd('agenticPm.reviewTask', async (arg: unknown) => { const t = await pickTask(arg, x => x.status === 'review' || x.runs.length > 0); if (t) ReviewPanel.show(store, t); });
+  cmd('agenticPm.verifyTask', async (arg: unknown) => { const t = await pickTask(arg, x => x.checks.length > 0 || x.protectedPaths.length > 0); if (t) await verifyTask(store, t); });
+  cmd('agenticPm.acceptTask', async (arg: unknown) => { const t = await pickTask(arg, x => x.status === 'review'); if (t) await acceptTask(store, t); });
   cmd('agenticPm.setDependencies', async (arg: unknown) => { const t = await pickTask(arg); if (t) await setDependencies(t); });
   cmd('agenticPm.addMemory', async (arg: unknown) => { const t = await pickTask(arg); if (t) await addMemory(t); });
   cmd('agenticPm.editTask', async (arg: unknown) => { const t = await pickTask(arg); if (t) TaskFormPanel.show(store, t); });
@@ -177,6 +249,26 @@ export async function activate(context: vscode.ExtensionContext) {
   cmd('agenticPm.importTodos', () => importTodos(store));
   cmd('agenticPm.generateReport', () => generateReport(store));
   cmd('agenticPm.importIssues', () => importIssues(store));
+  cmd('agenticPm.importSpecs', () => importSpecs(store));
+  const WALKTHROUGH = `${context.extension.id}#gettingStarted`;
+  cmd('agenticPm.getStarted', () => vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false));
+  if (!context.globalState.get('agenticPm.walkthroughShown')) {
+    void context.globalState.update('agenticPm.walkthroughShown', true);
+    void vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false);
+  }
+  cmd('agenticPm.usageReport', async () => {
+    if (!store.ledger) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+    const PERIODS = [{ label: 'Last 7 days', days: 7 }, { label: 'Last 14 days', days: 14 }, { label: 'Last 28 days', days: 28 }, { label: 'All time', days: 0 }];
+    const p = await vscode.window.showQuickPick(PERIODS, { title: 'Agentic PM usage report (local; nothing is sent)' });
+    if (!p) return;
+    const since = p.days ? new Date(Date.now() - p.days * 86_400_000).toISOString() : undefined;
+    const md = usageMarkdown(usageReport(store.tasks, { since }), { extensionVersion: context.extension.packageJSON.version });
+    const doc = await vscode.workspace.openTextDocument({ content: md, language: 'markdown' });
+    await vscode.window.showTextDocument(doc, { preview: false });
+  });
+  cmd('agenticPm.syncTrackers', () => syncTrackers(store, integrations));
+  cmd('agenticPm.resolveSyncConflicts', () => resolveConflicts(store));
+  cmd('agenticPm.createPullRequest', async (arg: unknown) => { const t = await pickTask(arg, x => !!x.branch); if (t) await createPullRequest(store, integrations, t); });
   cmd('agenticPm.refresh', () => store.load());
   cmd('agenticPm.copyMcpConfig', async () => {
     const m = getMcp();
@@ -205,11 +297,19 @@ export async function activate(context: vscode.ExtensionContext) {
   cmd('agenticPm.runAgentIsolated', async (arg: unknown) => { const t = await pickTask(arg, x => !TERMINAL.includes(x.status)); if (t) await runAgentIsolated(store, t); });
   cmd('agenticPm.runManyIsolated', () => runManyIsolated(store));
   cmd('agenticPm.reviewAgent', async (arg: unknown) => { const t = await pickAgent(arg); if (t) await reviewAgent(store, t); });
-  cmd('agenticPm.mergeAgent', async (arg: unknown) => { const t = await pickAgent(arg); if (t) { await mergeAgent(store, t); agents.refresh(); } });
+  cmd('agenticPm.mergeAgent', async (arg: unknown) => { const t = await pickAgent(arg); if (t) { await acceptTask(store, t); agents.refresh(); } });
   cmd('agenticPm.removeAgent', async (arg: unknown) => { const t = await pickAgent(arg); if (t) { await removeAgent(store, t); agents.refresh(); } });
   cmd('agenticPm.openAgentWindow', async (arg: unknown) => { const t = await pickAgent(arg); if (t) await openAgentWindow(t); });
   cmd('agenticPm.refreshAgents', () => agents.refresh());
   context.subscriptions.push(vscode.window.registerTreeDataProvider('agenticPm.agents', agents));
+
+  async function runWith(t: Task) {
+    const agent = await pickAdapter(t);
+    if (!agent) return;
+    const where = await vscode.window.showQuickPick(['In an isolated worktree', 'In this folder'], { title: `Where should ${agent} work?` });
+    if (!where) return;
+    if (where.startsWith('In an isolated')) await runAgentIsolated(store, t, { agent }); else await runAgentOnTask(store, t, agent);
+  }
 
   async function setStatusPick(t: Task) {
     const pick = await vscode.window.showQuickPick(
@@ -255,6 +355,7 @@ export async function activate(context: vscode.ExtensionContext) {
     { dispose: () => { server?.close(); } },
   );
   refreshStatus();
+  refreshSpend();
 }
 
 async function pickPriority(current: Priority): Promise<Priority | undefined> {

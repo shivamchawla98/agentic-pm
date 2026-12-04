@@ -48,7 +48,29 @@ export type TaskSource =
   | { type: 'todo'; file: string; line: number }
   | { type: 'github'; number: number; url: string }
   | { type: 'external'; provider: Provider; id: string; url?: string }
-  | { type: 'subtask'; parentId: string };
+  | { type: 'subtask'; parentId: string }
+  /** Imported from a spec tool's task file (PRD R3); `ref` is the tool's own id (e.g. "1.2", "T004"). */
+  | { type: 'spec'; format: SpecFormat; file: string; ref: string; line?: number };
+
+export type SpecFormat = 'kiro' | 'speckit' | 'taskmaster';
+
+/** A tracker issue a task is linked to (imported from it, or created for it as a sub-issue). */
+export interface TrackerRef { tracker: 'github' | 'linear'; id: string; number?: number; url?: string; repo?: string; }
+
+/** Two-way sync bookkeeping (PRD R21): snapshots from the last sync tell who changed what since. */
+export interface SyncState {
+  /** Set when the issue was created from this task (sub-issues); imported tasks are linked via `source`. */
+  link?: TrackerRef;
+  remote?: { title: string; state: string; assignee?: string; updatedAt?: string };
+  local?: { title: string; owner?: string };
+  pushedStatus?: Status;
+  prLinked?: string;
+  /** Keys of reports already posted (e.g. "review:<verification time>", "done"). */
+  reported?: string[];
+  conflicts?: SyncConflict[];
+  lastSyncAt?: string;
+}
+export interface SyncConflict { field: 'title' | 'owner' | 'state'; local?: string; remote?: string; note: string; at: string; }
 
 export interface AcceptanceCriterion {
   id: string;
@@ -56,6 +78,8 @@ export interface AcceptanceCriterion {
   verifiedBy: 'check' | 'reviewer' | 'agent-evidence';
   status: 'pending' | 'met' | 'unmet';
   evidence?: string;
+  /** A human confirmed this criterion in the review view (required when verifiedBy is "reviewer"). */
+  confirmed?: boolean;
 }
 
 export interface Spec {
@@ -94,7 +118,76 @@ export interface Task {
   prUrl?: string;
   memory: MemoryEntry[];
   log: LogEntry[];
+  runs: RunRecord[];
+  verification?: Verification;
+  doneOverride?: DoneOverride;
+  env?: TaskEnv;
+  sync?: SyncState;
 }
+
+/** One agent attempt at a task (PRD R12). Event detail lives in .agentic-pm/runs/<task>/<run>.events.jsonl. */
+export type RunOutcome = 'running' | 'needs_input' | 'review' | 'failed' | 'ended';
+export interface RunRecord {
+  id: string;
+  agent: AgentId;
+  model?: string;
+  cwd: string;
+  branch?: string;
+  /** HEAD when the run started; the diff for review and the protected-path check are taken against it. */
+  baseCommit?: string;
+  startedAt: string;
+  endedAt?: string;
+  outcome: RunOutcome;
+  exitReason?: string;
+  sessionId?: string;
+  transcriptPath?: string;
+  costUsd?: number;
+  /** reported = the agent's own total (Claude result), otel = Claude telemetry, estimate = tokens × configured price. */
+  costSource?: CostSource;
+  tokens?: { input: number; output: number; cacheRead: number; cacheWrite: number };
+  turns?: number;
+  /** terminal = interactive CLI in a VS Code terminal; headless = structured events parsed by the extension. */
+  mode?: 'terminal' | 'headless';
+}
+
+export type CostSource = 'reported' | 'otel' | 'estimate';
+
+/** Per-task runtime environment (PRD R5): a port block and names unique to the task, so parallel runs don't collide. */
+export interface TaskEnv {
+  slot: number;
+  portBase: number;
+  portCount: number;
+  composeProject: string;
+  dbName: string;
+  /** Directory the env file was written to and setup ran in. */
+  cwd?: string;
+  setupAt?: string;
+}
+
+export interface CheckResult {
+  command: string;
+  exitCode: number | null;
+  passed: boolean;
+  durationMs: number;
+  timedOut?: boolean;
+}
+
+/** Result of running checks + the protected-path diff check (PRD R10). Full output is in runs/<task>/verification.json. */
+export interface Verification {
+  at: string;
+  by: string;
+  cwd: string;
+  baseCommit?: string;
+  /** Tree hash of the working state that was verified; Done requires it to still match. */
+  fingerprint: string;
+  /** Hash of checks + protectedPaths at verification time; editing either invalidates it. */
+  configHash: string;
+  checks: CheckResult[];
+  changedFiles: string[];
+  protectedViolations: string[];
+}
+
+export interface DoneOverride { at: string; by: string; reason: string; }
 
 export interface LedgerFile { version: number; tasks: Task[]; }
 
@@ -122,6 +215,7 @@ export function normalizeCriterion(raw: any, i: number): AcceptanceCriterion | u
     verifiedBy: ['check', 'reviewer', 'agent-evidence'].includes(raw?.verifiedBy) ? raw.verifiedBy : 'reviewer',
     status: ['pending', 'met', 'unmet'].includes(raw?.status) ? raw.status : 'pending',
     evidence: str(raw?.evidence),
+    confirmed: raw?.confirmed === true ? true : undefined,
   };
 }
 
@@ -165,6 +259,12 @@ export function normalizeTask(raw: any): Task {
     prUrl: str(raw?.prUrl),
     memory,
     log: Array.isArray(raw?.log) ? raw.log.filter((l: any) => str(l?.text)) : [],
+    runs: Array.isArray(raw?.runs) ? raw.runs.filter((r: any) => str(r?.id) && str(r?.startedAt)) : [],
+    verification: raw?.verification && str(raw.verification.fingerprint) && Array.isArray(raw.verification.checks)
+      ? raw.verification : undefined,
+    doneOverride: raw?.doneOverride && str(raw.doneOverride.reason) ? raw.doneOverride : undefined,
+    sync: raw?.sync && typeof raw.sync === 'object' ? raw.sync : undefined,
+    env: raw?.env && Number.isInteger(raw.env.slot) && Number.isInteger(raw.env.portBase) && str(raw.env.composeProject) ? raw.env : undefined,
   };
 }
 

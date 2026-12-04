@@ -1,0 +1,80 @@
+name: Release
+
+# Push a tag vX.Y.Z that matches package.json's version. This builds the .vsix, attaches it to a GitHub pre-release
+# with the CHANGELOG entry as notes, and publishes it as a pre-release to the VS Code Marketplace and Open VSX when
+# the VSCE_PAT / OVSX_PAT secrets are set (each is skipped otherwise).
+
+on:
+  push:
+    tags: ['v*.*.*']
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: git config --global user.email ci@example.com && git config --global user.name CI
+
+      - name: Check the tag matches package.json
+        id: meta
+        run: |
+          version=$(node -p "require('./package.json').version")
+          if [ "${GITHUB_REF_NAME}" != "v${version}" ]; then
+            echo "::error::Tag ${GITHUB_REF_NAME} does not match package.json version ${version}"
+            exit 1
+          fi
+          echo "version=${version}" >> "$GITHUB_OUTPUT"
+          echo "vsix=agentic-pm-${version}.vsix" >> "$GITHUB_OUTPUT"
+
+      - name: Unit tests
+        run: npm test
+
+      - name: Build the .vsix
+        run: npx vsce package --no-dependencies --pre-release --out "${{ steps.meta.outputs.vsix }}"
+
+      - name: Release notes from CHANGELOG.md
+        run: |
+          awk -v v="${{ steps.meta.outputs.version }}" '
+            /^## / { if (found) exit; if (index($0, "## " v " ") == 1 || $0 == "## " v) { found = 1; next } }
+            found { print }
+          ' CHANGELOG.md > notes.md
+          if [ ! -s notes.md ]; then
+            echo "::error::CHANGELOG.md has no '## ${{ steps.meta.outputs.version }}' entry"
+            exit 1
+          fi
+          {
+            echo
+            echo "### Install"
+            echo
+            echo "Download \`${{ steps.meta.outputs.vsix }}\` below, then **Extensions** → \`…\` → **Install from VSIX…**, or"
+            echo "\`code --install-extension ${{ steps.meta.outputs.vsix }}\`."
+          } >> notes.md
+
+      - name: GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" "${{ steps.meta.outputs.vsix }}" \
+            --title "Agentic PM ${{ steps.meta.outputs.version }}" --notes-file notes.md --prerelease --verify-tag
+
+      - name: Publish to the VS Code Marketplace
+        env:
+          VSCE_PAT: ${{ secrets.VSCE_PAT }}
+        run: |
+          if [ -z "$VSCE_PAT" ]; then echo "VSCE_PAT not set; skipping."; exit 0; fi
+          npx vsce publish --pre-release --packagePath "${{ steps.meta.outputs.vsix }}"
+
+      - name: Publish to Open VSX
+        env:
+          OVSX_PAT: ${{ secrets.OVSX_PAT }}
+        run: |
+          if [ -z "$OVSX_PAT" ]; then echo "OVSX_PAT not set; skipping."; exit 0; fi
+          npx --yes ovsx@0.10.6 publish "${{ steps.meta.outputs.vsix }}" --pre-release

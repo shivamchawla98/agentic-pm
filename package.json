@@ -2,12 +2,34 @@
   "name": "agentic-pm",
   "displayName": "Agentic PM",
   "description": "Project management with agents, inside the editor",
-  "version": "0.2.0",
+  "version": "0.5.0",
   "publisher": "shivamchawla98",
+  "license": "Apache-2.0",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/shivamchawla98/agentic-pm.git"
+  },
+  "bugs": {
+    "url": "https://github.com/shivamchawla98/agentic-pm/issues"
+  },
+  "categories": [
+    "Other",
+    "AI"
+  ],
+  "keywords": [
+    "agents",
+    "project management",
+    "claude code",
+    "codex",
+    "kanban",
+    "linear",
+    "github issues",
+    "mcp"
+  ],
   "engines": {
     "vscode": "^1.101.0"
   },
-  "main": "./out/extension.js",
+  "main": "./dist/extension.js",
   "activationEvents": [
     "onStartupFinished"
   ],
@@ -131,13 +153,13 @@
       },
       {
         "command": "agenticPm.reviewAgent",
-        "title": "Review Agent Changes",
+        "title": "Show Full Diff",
         "category": "Agentic PM",
         "icon": "$(diff)"
       },
       {
         "command": "agenticPm.mergeAgent",
-        "title": "Merge Agent Branch",
+        "title": "Accept & Merge (evidence-gated)",
         "category": "Agentic PM",
         "icon": "$(git-merge)"
       },
@@ -191,19 +213,19 @@
       },
       {
         "command": "agenticPm.setStatus",
-        "title": "Set Task Status\u2026",
+        "title": "Set Task Status…",
         "category": "Agentic PM",
         "icon": "$(list-selection)"
       },
       {
         "command": "agenticPm.setDependencies",
-        "title": "Set Task Dependencies\u2026",
+        "title": "Set Task Dependencies…",
         "category": "Agentic PM",
         "icon": "$(references)"
       },
       {
         "command": "agenticPm.addMemory",
-        "title": "Add Task Memory\u2026",
+        "title": "Add Task Memory…",
         "category": "Agentic PM",
         "icon": "$(note)"
       },
@@ -212,6 +234,68 @@
         "title": "Copy MCP Config for External Agents",
         "category": "Agentic PM",
         "icon": "$(copy)"
+      },
+      {
+        "command": "agenticPm.reviewTask",
+        "title": "Review Task (diff, checks, criteria, runs)",
+        "category": "Agentic PM",
+        "icon": "$(eye)"
+      },
+      {
+        "command": "agenticPm.verifyTask",
+        "title": "Verify Task (run checks + protected-files check)",
+        "category": "Agentic PM",
+        "icon": "$(beaker)"
+      },
+      {
+        "command": "agenticPm.acceptTask",
+        "title": "Accept Task (gated Done, merges isolated branch)",
+        "category": "Agentic PM",
+        "icon": "$(check-all)"
+      },
+      {
+        "command": "agenticPm.runAgentWith",
+        "title": "Run Agent With… (Claude, Codex, ACP)",
+        "category": "Agentic PM",
+        "icon": "$(hubot)"
+      },
+      {
+        "command": "agenticPm.stopAgent",
+        "title": "Stop Running Agent",
+        "category": "Agentic PM",
+        "icon": "$(debug-stop)"
+      },
+      {
+        "command": "agenticPm.syncTrackers",
+        "title": "Sync with Trackers (GitHub, Linear)",
+        "category": "Agentic PM",
+        "icon": "$(sync)"
+      },
+      {
+        "command": "agenticPm.resolveSyncConflicts",
+        "title": "Resolve Sync Conflicts",
+        "category": "Agentic PM"
+      },
+      {
+        "command": "agenticPm.createPullRequest",
+        "title": "Create Pull Request (with evidence)",
+        "category": "Agentic PM",
+        "icon": "$(git-pull-request)"
+      },
+      {
+        "command": "agenticPm.importSpecs",
+        "title": "Import Spec Tasks (Kiro, Spec Kit, Task Master)",
+        "category": "Agentic PM"
+      },
+      {
+        "command": "agenticPm.usageReport",
+        "title": "Usage Report (local, shareable)",
+        "category": "Agentic PM"
+      },
+      {
+        "command": "agenticPm.getStarted",
+        "title": "Get Started",
+        "category": "Agentic PM"
       }
     ],
     "menus": {
@@ -290,9 +374,19 @@
           "command": "agenticPm.copyMcpConfig",
           "when": "view == agenticPm.tasks",
           "group": "tools@3"
+        },
+        {
+          "command": "agenticPm.syncTrackers",
+          "when": "view == agenticPm.tasks",
+          "group": "navigation@8"
         }
       ],
       "view/item/context": [
+        {
+          "command": "agenticPm.reviewTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-review/",
+          "group": "inline@0"
+        },
         {
           "command": "agenticPm.runAgent",
           "when": "view == agenticPm.tasks && viewItem =~ /^task/ && viewItem =~ /^task-(backlog|ready|failed)/",
@@ -392,6 +486,41 @@
           "command": "agenticPm.removeAgent",
           "when": "view == agenticPm.agents && viewItem == agent",
           "group": "2@2"
+        },
+        {
+          "command": "agenticPm.reviewTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "1_work@5"
+        },
+        {
+          "command": "agenticPm.verifyTask",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task/",
+          "group": "1_work@6"
+        },
+        {
+          "command": "agenticPm.stopAgent",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(running|needs_input)/",
+          "group": "inline@1"
+        },
+        {
+          "command": "agenticPm.runAgentWith",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(backlog|ready|failed|needs_input|review)/",
+          "group": "1_work@4"
+        },
+        {
+          "command": "agenticPm.stopAgent",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(running|needs_input)/",
+          "group": "1_work@7"
+        },
+        {
+          "command": "agenticPm.createPullRequest",
+          "when": "view == agenticPm.tasks && viewItem =~ /^task-(review|done)/",
+          "group": "1_work@8"
+        },
+        {
+          "command": "agenticPm.createPullRequest",
+          "when": "view == agenticPm.agents && viewItem == agent",
+          "group": "inline@2"
         }
       ],
       "commandPalette": [
@@ -432,6 +561,135 @@
           ],
           "default": "worktree",
           "description": "How \"Start Next Ready Task\" runs agents: in an isolated git worktree, or in the workspace folder."
+        },
+        "agenticPm.autoVerify": {
+          "type": "boolean",
+          "default": true,
+          "description": "When a task moves to Review, run its checks and the protected-files check automatically (trusted workspaces only)."
+        },
+        "agenticPm.osNotifications": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show an OS notification when an agent needs input or a task is ready for review while the editor is in the background."
+        },
+        "agenticPm.defaultAgent": {
+          "type": "string",
+          "enum": [
+            "claude",
+            "codex",
+            "acp"
+          ],
+          "default": "claude",
+          "description": "Agent used for tasks that do not name one (task form → Agent)."
+        },
+        "agenticPm.agentMode": {
+          "type": "string",
+          "enum": [
+            "terminal",
+            "headless"
+          ],
+          "default": "terminal",
+          "enumDescriptions": [
+            "Interactive CLI in a terminal: you can talk to the agent.",
+            "The extension runs the agent and shows its events; status, cost and budget come from structured output. ACP agents always run this way."
+          ],
+          "description": "How Claude Code and Codex runs are started."
+        },
+        "agenticPm.codexPath": {
+          "type": "string",
+          "default": "",
+          "description": "Path to the codex CLI. Empty = look in PATH, ~/.local/bin, /opt/homebrew/bin, /usr/local/bin."
+        },
+        "agenticPm.codexModel": {
+          "type": "string",
+          "default": "",
+          "description": "Model passed to codex -m. Empty = your Codex config default."
+        },
+        "agenticPm.codexSandbox": {
+          "type": "string",
+          "enum": [
+            "read-only",
+            "workspace-write",
+            "danger-full-access"
+          ],
+          "default": "workspace-write",
+          "description": "Codex sandbox for agent runs. workspace-write lets it edit the task folder (and commit in a worktree) without network access."
+        },
+        "agenticPm.acpCommand": {
+          "type": "string",
+          "default": "",
+          "description": "Command that starts an Agent Client Protocol agent on stdio, e.g. \"gemini\" (with args [\"--experimental-acp\"]) or \"npx\"."
+        },
+        "agenticPm.acpArgs": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "description": "Arguments for agenticPm.acpCommand."
+        },
+        "agenticPm.headlessPermissionMode": {
+          "type": "string",
+          "enum": [
+            "default",
+            "acceptEdits",
+            "plan",
+            "bypassPermissions"
+          ],
+          "default": "acceptEdits",
+          "description": "Claude permission mode for headless runs. acceptEdits allows file edits; shell commands still need agenticPm.allowedTools."
+        },
+        "agenticPm.allowedTools": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          },
+          "default": [],
+          "markdownDescription": "Extra Claude tools allowed without asking in agent runs, e.g. `Bash(npm test:*)`. The board's MCP tools are always allowed."
+        },
+        "agenticPm.provisionEnv": {
+          "type": "boolean",
+          "default": true,
+          "markdownDescription": "Give each task its own port block, `COMPOSE_PROJECT_NAME` and database name, write `.env.agentic`, and run `.agentic-pm/setup.sh` before the agent starts (`.agentic-pm/teardown.sh` when the task finishes or its worktree is removed)."
+        },
+        "agenticPm.portBase": {
+          "type": "number",
+          "default": 4100,
+          "description": "First port of the per-task port blocks."
+        },
+        "agenticPm.portsPerTask": {
+          "type": "number",
+          "default": 10,
+          "minimum": 1,
+          "maximum": 100,
+          "description": "Ports reserved per task (PORT, PORT_1, …)."
+        },
+        "agenticPm.telemetry": {
+          "type": "boolean",
+          "default": true,
+          "description": "Have Claude Code send its cost/token metrics (OpenTelemetry) to this window, so terminal runs show live cost. Nothing leaves your machine."
+        },
+        "agenticPm.prices": {
+          "type": "object",
+          "default": {},
+          "markdownDescription": "USD per million tokens for agents that report tokens but not cost (Codex, ACP), keyed by model prefix, e.g. `{\"gpt-5.5\": {\"input\": 1.25, \"cachedInput\": 0.125, \"output\": 10}}`. Costs from these are shown as estimates (~)."
+        },
+        "agenticPm.autoSync": {
+          "type": "object",
+          "default": {
+            "github": false,
+            "linear": false
+          },
+          "properties": {
+            "github": {
+              "type": "boolean"
+            },
+            "linear": {
+              "type": "boolean"
+            }
+          },
+          "additionalProperties": false,
+          "markdownDescription": "Write to a tracker without asking each time (status, sub-issues, PR link, evidence/cost report). Off by default: every outward write is confirmed."
         }
       }
     },
@@ -440,22 +698,118 @@
         "id": "agenticPm.board",
         "label": "Agentic PM Board"
       }
+    ],
+    "walkthroughs": [
+      {
+        "id": "gettingStarted",
+        "title": "Get started with Agentic PM",
+        "description": "Tasks any coding agent can pick up, prove it finished, and report back.",
+        "steps": [
+          {
+            "id": "board",
+            "title": "Open the board and add tasks",
+            "description": "Tasks live in .agentic-pm/tasks.json in your repo. Add one, import TODOs or spec files, or plan from a goal.\n[Open the board](command:agenticPm.openBoard)\n[Import TODO comments](command:agenticPm.importTodos)",
+            "media": {
+              "markdown": "media/walkthrough/1-board.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.openBoard",
+              "onCommand:agenticPm.addTask"
+            ]
+          },
+          {
+            "id": "evidence",
+            "title": "Make a task verifiable",
+            "description": "Add acceptance criteria, checks and protected paths so Done needs evidence.\n[Open task details](command:agenticPm.editTaskDetails)",
+            "media": {
+              "markdown": "media/walkthrough/2-evidence.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.editTaskDetails",
+              "onCommand:agenticPm.editTask"
+            ]
+          },
+          {
+            "id": "run",
+            "title": "Run an agent in its own worktree",
+            "description": "Claude Code, Codex or any ACP agent, isolated with its own branch, ports and env.\n[Run an agent](command:agenticPm.runAgentWith)",
+            "media": {
+              "markdown": "media/walkthrough/3-run.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.runAgentWith",
+              "onCommand:agenticPm.runAgentIsolated",
+              "onCommand:agenticPm.runAgent"
+            ]
+          },
+          {
+            "id": "review",
+            "title": "Review with evidence",
+            "description": "See the diff, checks, criteria, runs and cost on one page, then accept, request changes or reject.\n[Review a task](command:agenticPm.reviewTask)",
+            "media": {
+              "markdown": "media/walkthrough/4-review.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.reviewTask"
+            ]
+          },
+          {
+            "id": "cost",
+            "title": "Watch cost and set budgets",
+            "description": "Per-run and per-task cost, today's spend in the status bar, budgets that stop the agent.\n[Set a budget in task details](command:agenticPm.editTaskDetails)",
+            "media": {
+              "markdown": "media/walkthrough/5-cost.md"
+            },
+            "completionEvents": []
+          },
+          {
+            "id": "sync",
+            "title": "Sync with GitHub or Linear",
+            "description": "Optional. Every write is shown for approval first.\n[Connect Linear](command:agenticPm.connectIntegration)\n[Sync now](command:agenticPm.syncTrackers)",
+            "media": {
+              "markdown": "media/walkthrough/6-sync.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.syncTrackers"
+            ]
+          },
+          {
+            "id": "usage",
+            "title": "Share your usage report",
+            "description": "Counts and rates only, generated locally.\n[Create a usage report](command:agenticPm.usageReport)",
+            "media": {
+              "markdown": "media/walkthrough/7-usage.md"
+            },
+            "completionEvents": [
+              "onCommand:agenticPm.usageReport"
+            ]
+          }
+        ]
+      }
     ]
   },
   "scripts": {
-    "compile": "tsc -p ./",
+    "compile": "tsc -p ./ && npm run bundle",
     "watch": "tsc -watch -p ./",
-    "test": "tsc -p ./ && node --test test/*.test.js",
-    "test:browser": "tsc -p ./ && node test/board.browser.js && node test/taskForm.browser.js",
-    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js"
+    "test": "tsc -p ./ && node --test \"test/*.test.js\"",
+    "test:browser": "tsc -p ./ && node test/board.browser.js && node test/taskForm.browser.js && node test/review.browser.js",
+    "e2e": "tsc -p ./ && node e2e/agent-mcp.e2e.js && node e2e/evidence.e2e.js && node e2e/adapters.e2e.js",
+    "package": "vsce package --no-dependencies",
+    "bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --minify --sourcemap --outfile=dist/extension.js",
+    "vscode:prepublish": "tsc -p ./ --noEmit && npm run bundle",
+    "watch:bundle": "esbuild src/extension.ts --bundle --platform=node --format=cjs --target=node20 --external:vscode --minify --sourcemap --outfile=dist/extension.js --watch"
   },
   "devDependencies": {
     "@types/node": "^20.0.0",
     "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.2.0",
+    "esbuild": "^0.25.12",
+    "playwright": "^1.49.0",
     "typescript": "^5.5.0"
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
-  }
+  },
+  "preview": true
 }

@@ -97,7 +97,8 @@ function buildServer(ledger: Ledger, agentName: string): McpServer {
     const t = ledger.require(id);
     for (const c of criteria ?? []) {
       const ac = t.spec.acceptanceCriteria.find(a => a.id === c.id);
-      if (ac) { ac.status = c.met ? 'met' : 'unmet'; ac.evidence = c.evidence; }
+      // A new claim from the agent needs a fresh human confirmation.
+      if (ac) { ac.status = c.met ? 'met' : 'unmet'; ac.evidence = c.evidence; ac.confirmed = undefined; }
     }
     await ledger.setStatus(id, 'review', agentName, s);
     const unmet = t.spec.acceptanceCriteria.filter(a => a.status !== 'met').map(a => a.id);
@@ -124,7 +125,12 @@ function buildServer(ledger: Ledger, agentName: string): McpServer {
 }
 
 /** Starts the MCP server on 127.0.0.1 (random port). Every request must carry the bearer token. */
-export async function startMcpServer(ledger: Ledger, opts: { port?: number; token?: string; agentName?: string } = {}): Promise<RunningMcp> {
+/** Claude Code hook events POSTed to /hook?task=…&run=…; the returned object is the hook's stdout JSON. */
+export type HookHandler = (q: { task: string; run: string }, payload: any) => Promise<object>;
+/** OTLP/HTTP JSON metrics POSTed by Claude Code to /otel/v1/metrics (PRD R17). */
+export type OtelHandler = (body: any) => Promise<void>;
+
+export async function startMcpServer(ledger: Ledger, opts: { port?: number; token?: string; agentName?: string; onHook?: HookHandler; onOtel?: OtelHandler } = {}): Promise<RunningMcp> {
   const token = opts.token ?? randomBytes(24).toString('hex');
   const expected = Buffer.from(`Bearer ${token}`);
 
@@ -133,7 +139,9 @@ export async function startMcpServer(ledger: Ledger, opts: { port?: number; toke
     if (auth.length !== expected.length || !timingSafeEqual(auth, expected)) {
       res.writeHead(401).end('unauthorized'); return;
     }
-    if (req.url?.split('?')[0] !== '/mcp') { res.writeHead(404).end(); return; }
+    const url = new URL(req.url ?? '/', 'http://127.0.0.1');
+    const otel = url.pathname.startsWith('/otel/') && !!opts.onOtel;
+    if (url.pathname !== '/mcp' && !(url.pathname === '/hook' && opts.onHook) && !otel) { res.writeHead(404).end(); return; }
     if (req.method !== 'POST') { res.writeHead(405, { Allow: 'POST' }).end(); return; }
 
     let body: unknown;
@@ -142,6 +150,21 @@ export async function startMcpServer(ledger: Ledger, opts: { port?: number; toke
       for await (const c of req) chunks.push(c as Buffer);
       body = JSON.parse(Buffer.concat(chunks).toString('utf8') || 'null');
     } catch { res.writeHead(400).end('bad json'); return; }
+
+    if (otel) {
+      if (url.pathname === '/otel/v1/metrics') { try { await opts.onOtel!(body); } catch { /* telemetry is best effort */ } }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end('{}');
+      return;
+    }
+
+    if (url.pathname === '/hook') {
+      let out: object = {};
+      try {
+        out = await opts.onHook!({ task: url.searchParams.get('task') ?? '', run: url.searchParams.get('run') ?? '' }, body);
+      } catch { /* a hook must never break the agent: answer with a no-op */ }
+      res.writeHead(200, { 'Content-Type': 'application/json' }).end(JSON.stringify(out));
+      return;
+    }
 
     // Stateless mode: a fresh server+transport per request, all sharing the one Ledger.
     const server = buildServer(ledger, opts.agentName ?? 'agent');

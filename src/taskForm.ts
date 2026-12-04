@@ -75,7 +75,10 @@ export class TaskFormPanel {
           });
           const deps: string[] = Array.isArray(d.dependsOn) ? d.dependsOn.map(String) : t.dependsOn;
           if (deps.join() !== t.dependsOn.join()) await ledger.setDependsOn(t.id, deps);
-          if (STATUSES.includes(d.status) && d.status !== t.status) await ledger.setStatus(t.id, d.status as Status, 'user');
+          if (STATUSES.includes(d.status) && d.status !== t.status) {
+            if (d.status === 'done') await this.store.setStatus(t.id, 'done'); // evidence-gated, with Verify/Override prompts
+            else await ledger.setStatus(t.id, d.status as Status, 'user');
+          }
           this.panel.webview.postMessage({ type: 'saved' });
           this.push(true);
         } catch (e: any) {
@@ -97,6 +100,11 @@ export class TaskFormPanel {
         }
         const t = this.store.get(this.id);
         if (t) await vscode.commands.executeCommand(m.type === 'run' ? 'agenticPm.runAgent' : 'agenticPm.runAgentIsolated', { kind: 'task', task: t });
+        break;
+      }
+      case 'review': {
+        const t = this.store.get(this.id);
+        if (t) await vscode.commands.executeCommand('agenticPm.reviewTask', { kind: 'task', task: t });
         break;
       }
     }

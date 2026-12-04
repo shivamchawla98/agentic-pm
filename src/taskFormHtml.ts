@@ -89,6 +89,7 @@ export function taskFormHtml(cspSource: string, nonce: string): string {
     <button id="save" class="primary">Save</button>
     <button id="run" type="button">▶ Run agent</button>
     <button id="runIsolated" type="button">⑂ Run isolated</button>
+    <button id="review" type="button">👁 Review</button>
     <span id="msg"></span>
   </div>
 </main>
@@ -191,6 +192,7 @@ export function taskFormHtml(cspSource: string, nonce: string): string {
   };
   $('run').onclick = () => vscode.postMessage({ type: 'run', id: task.id, dirty });
   $('runIsolated').onclick = () => vscode.postMessage({ type: 'runIsolated', id: task.id, dirty });
+  $('review').onclick = () => vscode.postMessage({ type: 'review', id: task.id });
   window.addEventListener('keydown', e => { if ((e.metaKey || e.ctrlKey) && e.key === 's') { e.preventDefault(); $('save').click(); } });
 
   window.addEventListener('message', e => {

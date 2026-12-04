@@ -14,6 +14,11 @@ export class TaskStore {
   readonly onDidChangeStatus = this._status.event;
 
   ledger: Ledger | undefined;
+  /**
+   * Every human "mark Done" path (drag, menus, form) goes through this, so the evidence gate can explain
+   * what's missing and offer Verify / Override instead of a bare error (set by the extension; PRD R10).
+   */
+  doneGuard: ((task: Task) => Promise<unknown>) | undefined;
 
   get root(): vscode.Uri | undefined {
     return vscode.workspace.workspaceFolders?.[0]?.uri;
@@ -58,7 +63,11 @@ export class TaskStore {
   add(f: NewTask) { return this.safe(l => l.add(f)); }
   addMany(items: Parameters<Ledger['addMany']>[0]) { return this.safe(l => l.addMany(items)); }
   update(id: string, patch: Parameters<Ledger['update']>[1]) { return this.safe(l => l.update(id, patch)); }
-  setStatus(id: string, status: Status, note?: string) { return this.safe(l => l.setStatus(id, status, 'user', note)); }
+  setStatus(id: string, status: Status, note?: string) {
+    const t = this.get(id);
+    if (status === 'done' && t && t.status !== 'done' && this.doneGuard) return this.doneGuard(t);
+    return this.safe(l => l.setStatus(id, status, 'user', note));
+  }
   setDependsOn(id: string, deps: string[]) { return this.safe(l => l.setDependsOn(id, deps)); }
   addMemory(id: string, kind: Parameters<Ledger['addMemory']>[1], text: string, author = 'user') {
     return this.safe(l => l.addMemory(id, kind, text, author));

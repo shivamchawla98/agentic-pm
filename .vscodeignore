@@ -1,0 +1,17 @@
+# Only dist/extension.js (the esbuild bundle), media, package.json, README, LICENSE and NOTICE ship.
+src/**
+out/**
+node_modules/**
+test/**
+e2e/**
+docs/**
+reports/**
+research_notes/**
+scripts/**
+.vscode/**
+.github/**
+**/*.ts
+**/*.map
+tsconfig.json
+.gitignore
+*.vsix

@@ -1,0 +1,79 @@
+{
+  "master": {
+    "tasks": [
+      {
+        "id": "1",
+        "title": "Set up CLI entry point",
+        "description": "Create bin/calc.js that parses argv",
+        "details": "Use process.argv; no dependencies",
+        "testStrategy": "",
+        "status": "in-progress",
+        "dependencies": [],
+        "priority": "high",
+        "subtasks": [
+          {
+            "id": 1,
+            "title": "Parse arguments",
+            "description": "Split argv into op and operands",
+            "details": "",
+            "status": "done",
+            "dependencies": [],
+            "parentTaskId": 1,
+            "parentId": "undefined",
+            "updatedAt": "2026-12-02T20:53:58.141Z"
+          },
+          {
+            "id": 2,
+            "title": "Print usage on bad input",
+            "description": "Exit 1 with usage text",
+            "details": "",
+            "status": "pending",
+            "dependencies": [
+              "1.1"
+            ],
+            "parentTaskId": 1,
+            "parentId": "undefined"
+          }
+        ],
+        "updatedAt": "2026-12-02T20:53:58.141Z"
+      },
+      {
+        "id": "2",
+        "title": "Add multiply command",
+        "description": "calc mul a b prints a*b",
+        "details": "",
+        "testStrategy": "",
+        "status": "pending",
+        "dependencies": [
+          "1"
+        ],
+        "priority": "medium",
+        "subtasks": []
+      },
+      {
+        "id": "3",
+        "title": "Write README usage section",
+        "description": "Document the CLI",
+        "details": "",
+        "testStrategy": "",
+        "status": "deferred",
+        "dependencies": [
+          "1",
+          "2"
+        ],
+        "priority": "low",
+        "subtasks": [],
+        "updatedAt": "2026-12-02T20:53:56.433Z"
+      }
+    ],
+    "metadata": {
+      "version": "1.0.0",
+      "lastModified": "2026-12-02T20:53:58.141Z",
+      "taskCount": 3,
+      "completedCount": 0,
+      "tags": [
+        "master"
+      ]
+    }
+  }
+}

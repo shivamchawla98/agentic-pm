@@ -146,6 +146,9 @@ export class Integrations {
   private connections(): Connection[] { return this.context.workspaceState.get<Connection[]>('agenticPm.connections', []); }
   private async saveConnections(c: Connection[]) { await this.context.workspaceState.update('agenticPm.connections', c); }
 
+  /** The stored API key for a provider (used in memory by the sync engine; never shown or logged). */
+  async token(p: Provider): Promise<string | undefined> { return this.context.secrets.get(this.tokenKey(p)); }
+
   private async client(p: Provider): Promise<Client | undefined> {
     const token = await this.context.secrets.get(this.tokenKey(p));
     return token ? CLIENTS[p](token) : undefined;
@@ -260,7 +263,8 @@ export class Integrations {
 
   /** Called when a task reaches done. Updating the external tool is visible to others, so always ask. */
   async offerMarkDone(task: Task) {
-    if (task.source?.type !== 'external') return;
+    // Linear tasks are handled by two-way sync (status, PR, report), not this one-shot prompt.
+    if (task.source?.type !== 'external' || task.source.provider === 'linear') return;
     const src = task.source;
     const conn = this.connections().find(c => c.provider === src.provider);
     const client = conn && await this.client(src.provider);

@@ -6,6 +6,11 @@ import { Task, STATUS_LABEL, STATUS_ICON } from './schema';
 import { run } from './proc';
 import { slugify } from './util';
 import { launchAgent } from './agent';
+import { AdapterInfo } from './agents';
+import { teardown } from './env';
+import { pendingChanges, commitPending } from './evidence';
+import { worktreeInstructions } from './context';
+export { worktreeInstructions };
 import { readyQueue } from './graph';
 
 /**
@@ -18,7 +23,7 @@ async function repoRoot(cwd: string): Promise<string | undefined> {
   return r.code === 0 ? r.stdout.trim() : undefined;
 }
 
-export async function runAgentIsolated(store: TaskStore, task: Task, opts: { quiet?: boolean } = {}) {
+export async function runAgentIsolated(store: TaskStore, task: Task, opts: { quiet?: boolean; agent?: AdapterInfo['id'] } = {}) {
   const root = store.root?.fsPath;
   if (!root) return;
   const repo = await repoRoot(root);
@@ -43,11 +48,12 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
   await store.update(task.id, { branch, worktree: wt });
   return launchAgent(store, store.get(task.id)!, {
     cwd: wt,
-    extra: `You are in an isolated git worktree on branch ${branch}; only change files inside it. ` +
-      'Before calling request_review, commit your work on this branch (git add -A && git commit). Do not merge or push.',
+    extra: worktreeInstructions(branch),
     preserveFocus: opts.quiet,
+    agent: opts.agent,
   });
 }
+
 
 export async function runManyIsolated(store: TaskStore) {
   const candidates = readyQueue(store.tasks);
@@ -101,7 +107,7 @@ export class AgentsProvider implements vscode.TreeDataProvider<AgentInfo> {
     item.iconPath = new vscode.ThemeIcon(STATUS_ICON[a.task.status]);
     item.tooltip = `${a.task.branch}\n${a.task.worktree}`;
     item.contextValue = 'agent';
-    item.command = { command: 'agenticPm.reviewAgent', title: 'Review changes', arguments: [a] };
+    item.command = { command: 'agenticPm.reviewTask', title: 'Review', arguments: [a] };
     return item;
   }
 }
@@ -130,27 +136,62 @@ export async function reviewAgent(store: TaskStore, task: Task) {
   await vscode.window.showTextDocument(doc, { preview: true });
 }
 
-export async function mergeAgent(store: TaskStore, task: Task) {
+/**
+ * Merges the task branch into the current branch (local only, never pushes). No status change: callers
+ * go through the evidence gate first (review.acceptTask). Returns true when merged.
+ */
+export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean> {
   const root = store.root?.fsPath;
-  if (!root || !task.branch) return;
+  if (!root || !task.branch) return false;
   const repo = await repoRoot(root);
-  if (!repo) return;
+  if (!repo) return false;
   const dirty = (await run('git', ['status', '--porcelain', '--untracked-files=no'], repo, 10_000)).stdout.trim();
-  if (dirty) { vscode.window.showWarningMessage('Agentic PM: commit or stash your own changes before merging an agent branch.'); return; }
+  if (dirty) { vscode.window.showWarningMessage('Agentic PM: commit or stash your own changes before merging an agent branch.'); return false; }
+  if (task.worktree && fs.existsSync(task.worktree)) {
+    const pending = (await pendingChanges(task.worktree)).length;
+    if (pending) {
+      const go = await vscode.window.showWarningMessage(
+        `The agent left ${pending} uncommitted change(s) in its worktree.`,
+        { modal: true, detail: '"Commit and merge" commits them on the task branch first (some agent sandboxes cannot commit). "Merge committed work only" leaves them out.' },
+        'Commit and merge', 'Merge committed work only');
+      if (!go) return false;
+      if (go === 'Commit and merge') {
+        try {
+          const sha = await commitPending(task.worktree, `Agent changes: ${task.title.slice(0, 60)}`);
+          if (sha) await store.ledger!.addLog(task.id, `Committed the agent's uncommitted changes on ${task.branch} (${sha.slice(0, 7)})`);
+        } catch (e: any) { vscode.window.showErrorMessage(`Agentic PM: ${e.message}`); return false; }
+      }
+    }
+  }
   const current = (await run('git', ['branch', '--show-current'], repo, 10_000)).stdout.trim() || 'HEAD';
-  const ok = await vscode.window.showWarningMessage(
-    `Merge ${task.branch} into ${current}?`, { modal: true, detail: 'This is a local merge. Nothing is pushed.' }, 'Merge');
-  if (ok !== 'Merge') return;
+  if (task.prUrl && /\/pull\/\d+/.test(task.prUrl)) {
+    // A PR is open: merge it there, so GitHub (and the issue it closes) agree with the ledger.
+    const how = await vscode.window.showWarningMessage(
+      `Merge the pull request for ${task.branch}?`,
+      { modal: true, detail: `${task.prUrl}\n\n"Merge on GitHub" merges the PR (a merge commit) and fast-forwards ${current}. "Merge locally" leaves the PR open.` },
+      'Merge on GitHub', 'Merge locally');
+    if (!how) return false;
+    if (how === 'Merge on GitHub') {
+      const m = await run('gh', ['pr', 'merge', task.prUrl, '--merge'], repo, 120_000);
+      if (m.code !== 0) { vscode.window.showErrorMessage(`Agentic PM: GitHub did not merge the PR. ${(m.stderr || m.stdout).slice(0, 300)}`); return false; }
+      await store.addLog(task.id, `Merged pull request ${task.prUrl} on GitHub`);
+      const pull = await run('git', ['pull', '--ff-only'], repo, 120_000);
+      if (pull.code !== 0) vscode.window.showWarningMessage(`Agentic PM: the PR is merged, but ${current} could not fast-forward. Pull it yourself. ${pull.stderr.slice(0, 200)}`);
+      else await store.addLog(task.id, `Fast-forwarded ${current} from origin`);
+      return true;
+    }
+  } else {
+    const ok = await vscode.window.showWarningMessage(
+      `Merge ${task.branch} into ${current}?`, { modal: true, detail: 'This is a local merge. Nothing is pushed.' }, 'Merge');
+    if (ok !== 'Merge') return false;
+  }
   const res = await run('git', ['merge', '--no-ff', '-m', `Merge ${task.branch}: ${task.title}`, task.branch], repo, 60_000);
   if (res.code !== 0) {
     vscode.window.showErrorMessage(`Agentic PM: merge did not complete (conflicts?). Resolve in Source Control. ${res.stderr.slice(0, 200)}`);
-    return;
+    return false;
   }
-  (store.get(task.id)!.log ??= []).push({ at: new Date().toISOString(), text: `Merged ${task.branch} into ${current}` });
-  await store.save();
-  await store.setStatus(task.id, 'done');
-  const clean = await vscode.window.showInformationMessage(`Merged ${task.branch}. Remove its worktree?`, 'Remove worktree', 'Keep');
-  if (clean === 'Remove worktree') await removeAgent(store, task, { skipConfirm: true });
+  await store.addLog(task.id, `Merged ${task.branch} into ${current}`);
+  return true;
 }
 
 export async function removeAgent(store: TaskStore, task: Task, opts: { skipConfirm?: boolean } = {}) {
@@ -172,6 +213,7 @@ export async function removeAgent(store: TaskStore, task: Task, opts: { skipConf
   } else {
     await run('git', ['worktree', 'prune'], root, 10_000);
   }
+  await releaseEnv(store, store.get(task.id)!);
   await store.update(task.id, { worktree: undefined });
 }
 
@@ -179,4 +221,13 @@ export async function openAgentWindow(task: Task) {
   if (task.worktree && fs.existsSync(task.worktree)) {
     await vscode.commands.executeCommand('vscode.openFolder', vscode.Uri.file(task.worktree), { forceNewWindow: true });
   }
+}
+
+/** Runs the project's teardown script for the task's environment and frees its port block (PRD R5). */
+export async function releaseEnv(store: TaskStore, task: Task) {
+  const root = store.root?.fsPath;
+  if (!root || !task.env) return;
+  const res = await teardown(root, task);
+  if (res.ran) await store.addLog(task.id, `Teardown script ${res.code === 0 ? 'ran' : `failed (exit ${res.code})`}`);
+  await store.update(task.id, { env: undefined });
 }
