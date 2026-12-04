@@ -5,7 +5,7 @@
 | **Status** | Draft v0.1 — for decision |
 | **Owner** | Shivam Chawla |
 | **Date** | 2026-11-27 |
-| **Evidence base** | [`reports/Agentic PM feature landscape.md`](../reports/Agentic%20PM%20feature%20landscape.md) and the six notes in `research_notes/` |
+| **Evidence base** | A competitive and user-research report with six supporting notes (kept private) |
 | **Current state** | VS Code extension POC (`~/code/agentic-pm`) + MIT fork of microsoft/vscode (`~/code/vscode`, branch `my/agentic-pm`) |
 
 ---
