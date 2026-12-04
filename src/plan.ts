@@ -6,7 +6,7 @@ import { extractJsonArray, toPlannedTasks } from './util';
 /** Use case 3: turn a one-line goal into a reviewed list of tasks. */
 export async function planFromGoal(store: TaskStore) {
   const root = store.root;
-  if (!root) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+  if (!root) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return; }
 
   const goal = await vscode.window.showInputBox({
     prompt: 'Describe a goal. Claude will break it into tasks.',
@@ -29,15 +29,15 @@ export async function planFromGoal(store: TaskStore) {
   let planned;
   try {
     const text = await vscode.window.withProgress(
-      { location: vscode.ProgressLocation.Notification, title: 'Agentic PM: Claude is planning…', cancellable: false },
+      { location: vscode.ProgressLocation.Notification, title: 'Proofboard: Claude is planning…', cancellable: false },
       () => askClaude(prompt, root.fsPath),
     );
     planned = toPlannedTasks(extractJsonArray(text));
   } catch (e: any) {
-    vscode.window.showErrorMessage(`Agentic PM: planning failed. ${e.message}`);
+    vscode.window.showErrorMessage(`Proofboard: planning failed. ${e.message}`);
     return;
   }
-  if (!planned.length) { vscode.window.showWarningMessage('Agentic PM: Claude returned no tasks.'); return; }
+  if (!planned.length) { vscode.window.showWarningMessage('Proofboard: Claude returned no tasks.'); return; }
 
   const titleOf = new Map(planned.map(p => [p.key, p.title]));
   const picks = await vscode.window.showQuickPick(
@@ -57,5 +57,5 @@ export async function planFromGoal(store: TaskStore) {
     acceptanceCriteria: p.acceptanceCriteria, dependsOnKeys: p.dependsOnKeys,
     source: { type: 'plan' as const, goal },
   })));
-  vscode.window.showInformationMessage(`Agentic PM: added ${picks.length} tasks.`);
+  vscode.window.showInformationMessage(`Proofboard: added ${picks.length} tasks.`);
 }

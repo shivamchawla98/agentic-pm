@@ -1,6 +1,6 @@
 # Design partner guide
 
-Thanks for trying Agentic PM early. This page is everything you need: what we're asking, how to set up, what to try
+Thanks for trying Proofboard early. This page is everything you need: what we're asking, how to set up, what to try
 in week one, and what to send back.
 
 ## What we're asking
@@ -40,7 +40,7 @@ Week two: just use it for real work. Skip whatever doesn't fit.
 
 ## Every week: send this
 
-1. Run **Agentic PM: Usage Report**, pick **Last 7 days**, and copy the whole document into your reply.
+1. Run **Proofboard: Usage Report**, pick **Last 7 days**, and copy the whole document into your reply.
    It holds only counts, rates and durations: no task titles, file paths, URLs, prompts or review text. Read it
    before sending.
 2. Answer three questions, a sentence or two each:

@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.6.0 — Proofboard
+
+- **Renamed to Proofboard** and published by Vumble (extension id `vumble.proofboard`). Settings (`agenticPm.*`), the
+  board folder (`.agentic-pm/`) and the MCP server name (`agentic-pm`) are unchanged, so existing boards keep working.
+  If you installed `shivamchawla98.agentic-pm`, uninstall it first.
+- Extension icon; runs only in trusted workspaces (it starts agents, checks and setup scripts).
+- Marketplace builds for macOS and Linux only; Windows is not supported yet.
+
 ## 0.5.0 — sync (milestone 4)
 
 - **Getting-started walkthrough** (**Get Started**) and a local, anonymous **Usage Report**.

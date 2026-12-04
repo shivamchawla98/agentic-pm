@@ -75,7 +75,7 @@ export function protectedReason(task: Task, cwdIn: string, rootIn: string, toolI
     const abs = realish(path.resolve(cwdIn, raw));
     for (const base of [cwd, root]) {
       if (inside(abs, path.join(base, BOOKKEEPING_DIR))) {
-        return `${raw} is Agentic PM bookkeeping. Do not edit it; use the agentic-pm MCP tools (get_task, report_progress, add_memory, request_review).`;
+        return `${raw} is Proofboard bookkeeping. Do not edit it; use the agentic-pm MCP tools (get_task, report_progress, add_memory, request_review).`;
       }
     }
     const base = inside(abs, cwd) ? cwd : inside(abs, root) ? root : undefined;

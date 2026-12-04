@@ -59,7 +59,7 @@ export async function activate(context: vscode.ExtensionContext) {
         });
         setMcp(server);
       } catch (e: any) {
-        vscode.window.showErrorMessage(`Agentic PM: could not start the task server. ${e?.message ?? e}`);
+        vscode.window.showErrorMessage(`Proofboard: could not start the task server. ${e?.message ?? e}`);
       }
     }
     mcpChanged.fire();
@@ -69,7 +69,7 @@ export async function activate(context: vscode.ExtensionContext) {
     onDidChangeMcpServerDefinitions: mcpChanged.event,
     provideMcpServerDefinitions: () => {
       const m = getMcp();
-      return m ? [new vscode.McpHttpServerDefinition('Agentic PM Board', vscode.Uri.parse(m.url), { Authorization: `Bearer ${m.token}` }, '0.2.0')] : [];
+      return m ? [new vscode.McpHttpServerDefinition('Proofboard', vscode.Uri.parse(m.url), { Authorization: `Bearer ${m.token}` }, '0.2.0')] : [];
     },
   }));
 
@@ -85,7 +85,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const n = (...s: Status[]) => store.tasks.filter(t => s.includes(t.status)).length;
     const input = n('needs_input');
     status.text = `$(checklist) ${n('running')} running${input ? ` · $(bell-dot) ${input} need input` : ''} · ${n('review')} review · ${n('ready')} ready`;
-    status.tooltip = 'Agentic PM — click to open the board';
+    status.tooltip = 'Proofboard — click to open the board';
     status.backgroundColor = input ? new vscode.ThemeColor('statusBarItem.warningBackground') : undefined;
     status.show();
   };
@@ -139,8 +139,8 @@ export async function activate(context: vscode.ExtensionContext) {
       const g = gate(store.get(task.id) ?? t);
       text = `Ready for review: "${task.title}"${g.required ? (g.ok ? ' — evidence passes' : ` — ${g.reasons.length} item(s) to resolve`) : ''}`;
     }
-    if (cfg.get<boolean>('osNotifications', true) && !vscode.window.state.focused) osNotify('Agentic PM', text);
-    const pick = await vscode.window.showInformationMessage(`Agentic PM — ${text}`, to === 'review' ? 'Open review' : 'Open task');
+    if (cfg.get<boolean>('osNotifications', true) && !vscode.window.state.focused) osNotify('Proofboard', text);
+    const pick = await vscode.window.showInformationMessage(`Proofboard — ${text}`, to === 'review' ? 'Open review' : 'Open task');
     const cur = store.get(task.id) ?? task;
     if (pick === 'Open review') ReviewPanel.show(store, cur);
     else if (pick) TaskFormPanel.show(store, cur);
@@ -159,7 +159,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const t = taskFromArg(arg) ?? agentTask(arg);
     if (t) return store.get(t.id);
     const list = store.tasks.filter(filter ?? (() => true));
-    if (!list.length) { vscode.window.showInformationMessage('Agentic PM: no matching tasks.'); return; }
+    if (!list.length) { vscode.window.showInformationMessage('Proofboard: no matching tasks.'); return; }
     const pick = await vscode.window.showQuickPick(
       list.map(t => ({ label: t.title, description: STATUS_LABEL[t.status], t })), { title: 'Pick a task' });
     return pick?.t;
@@ -222,7 +222,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   cmd('agenticPm.startNextReady', async () => {
     const t = nextReady(store.tasks);
-    if (!t) { vscode.window.showInformationMessage('Agentic PM: no Ready task with all dependencies finished.'); return; }
+    if (!t) { vscode.window.showInformationMessage('Proofboard: no Ready task with all dependencies finished.'); return; }
     const mode = vscode.workspace.getConfiguration('agenticPm').get<string>('defaultRunMode', 'worktree');
     const ok = await vscode.window.showInformationMessage(
       `Start "${t.title}" (${t.priority}) ${mode === 'worktree' ? 'in an isolated worktree' : 'in this folder'}?`, 'Start', 'Start in this folder', 'Start isolated');
@@ -257,9 +257,9 @@ export async function activate(context: vscode.ExtensionContext) {
     void vscode.commands.executeCommand('workbench.action.openWalkthrough', WALKTHROUGH, false);
   }
   cmd('agenticPm.usageReport', async () => {
-    if (!store.ledger) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+    if (!store.ledger) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return; }
     const PERIODS = [{ label: 'Last 7 days', days: 7 }, { label: 'Last 14 days', days: 14 }, { label: 'Last 28 days', days: 28 }, { label: 'All time', days: 0 }];
-    const p = await vscode.window.showQuickPick(PERIODS, { title: 'Agentic PM usage report (local; nothing is sent)' });
+    const p = await vscode.window.showQuickPick(PERIODS, { title: 'Proofboard usage report (local; nothing is sent)' });
     if (!p) return;
     const since = p.days ? new Date(Date.now() - p.days * 86_400_000).toISOString() : undefined;
     const md = usageMarkdown(usageReport(store.tasks, { since }), { extensionVersion: context.extension.packageJSON.version });
@@ -272,9 +272,9 @@ export async function activate(context: vscode.ExtensionContext) {
   cmd('agenticPm.refresh', () => store.load());
   cmd('agenticPm.copyMcpConfig', async () => {
     const m = getMcp();
-    if (!m) { vscode.window.showWarningMessage('Agentic PM: task server not running.'); return; }
+    if (!m) { vscode.window.showWarningMessage('Proofboard: task server not running.'); return; }
     await vscode.env.clipboard.writeText(JSON.stringify({ mcpServers: { 'agentic-pm': { type: 'http', url: m.url, headers: { Authorization: `Bearer ${m.token}` } } } }, null, 2));
-    vscode.window.showInformationMessage('Agentic PM: MCP config copied. It is valid while this window is open.');
+    vscode.window.showInformationMessage('Proofboard: MCP config copied. It is valid while this window is open.');
   });
 
   // Linear / Asana / Notion
@@ -291,7 +291,7 @@ export async function activate(context: vscode.ExtensionContext) {
     const t = agentTask(arg);
     if (t) return store.get(t.id);
     const withWt = store.tasks.filter(x => x.worktree);
-    if (!withWt.length) { vscode.window.showInformationMessage('Agentic PM: no isolated agents.'); return; }
+    if (!withWt.length) { vscode.window.showInformationMessage('Proofboard: no isolated agents.'); return; }
     return (await vscode.window.showQuickPick(withWt.map(x => ({ label: x.title, description: x.branch, x }))))?.x;
   };
   cmd('agenticPm.runAgentIsolated', async (arg: unknown) => { const t = await pickTask(arg, x => !TERMINAL.includes(x.status)); if (t) await runAgentIsolated(store, t); });
@@ -319,7 +319,7 @@ export async function activate(context: vscode.ExtensionContext) {
 
   async function setDependencies(t: Task) {
     const others = store.tasks.filter(o => o.id !== t.id);
-    if (!others.length) { vscode.window.showInformationMessage('Agentic PM: no other tasks to depend on.'); return; }
+    if (!others.length) { vscode.window.showInformationMessage('Proofboard: no other tasks to depend on.'); return; }
     const picks = await vscode.window.showQuickPick(
       others.map(o => ({
         label: o.title, description: STATUS_LABEL[o.status], picked: t.dependsOn.includes(o.id), o,

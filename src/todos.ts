@@ -9,7 +9,7 @@ const EXCLUDE = '**/{node_modules,out,dist,build,.git,.next,vendor,.venv,venv,__
 /** Use case 4: TODO/FIXME comments in code become tasks that link back to the line. */
 export async function importTodos(store: TaskStore) {
   const root = store.root;
-  if (!root) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+  if (!root) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return; }
 
   const files = await vscode.workspace.findFiles(INCLUDE, EXCLUDE, 2000);
   const known = new Set(
@@ -27,7 +27,7 @@ export async function importTodos(store: TaskStore) {
     }
   }
 
-  if (!found.length) { vscode.window.showInformationMessage('Agentic PM: no new TODO/FIXME comments found.'); return; }
+  if (!found.length) { vscode.window.showInformationMessage('Proofboard: no new TODO/FIXME comments found.'); return; }
 
   const picks = await vscode.window.showQuickPick(
     found.map(f => ({ label: f.title, description: `${f.tag} · ${f.file}:${f.line}`, picked: true, f })),
@@ -40,7 +40,7 @@ export async function importTodos(store: TaskStore) {
     priority: f.tag === 'FIXME' ? 'high' as const : 'medium' as const,
     source: { type: 'todo' as const, file: f.file, line: f.line },
   })));
-  vscode.window.showInformationMessage(`Agentic PM: imported ${picks.length} tasks from code.`);
+  vscode.window.showInformationMessage(`Proofboard: imported ${picks.length} tasks from code.`);
 }
 
 export async function openTodoLocation(store: TaskStore, task: Task) {

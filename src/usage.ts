@@ -142,7 +142,7 @@ const check = (ok: boolean | undefined) => (ok === undefined ? '—' : ok ? '✅
 export function usageMarkdown(r: UsageReport, meta: { extensionVersion?: string } = {}): string {
   const period = r.period.since ? `last ${r.period.days} days (${r.period.since.slice(0, 10)} to ${r.period.until.slice(0, 10)})` : `all time, to ${r.period.until.slice(0, 10)}`;
   const L: string[] = [
-    '# Agentic PM usage report',
+    '# Proofboard usage report',
     '',
     `Period: ${period} · active days: ${r.activeDays}${meta.extensionVersion ? ` · version ${meta.extensionVersion}` : ''}`,
     '',

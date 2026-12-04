@@ -1,16 +1,22 @@
 {
-  "name": "agentic-pm",
-  "displayName": "Agentic PM",
-  "description": "Project management with agents, inside the editor",
-  "version": "0.5.0",
-  "publisher": "shivamchawla98",
+  "name": "proofboard",
+  "displayName": "Proofboard",
+  "description": "Hand tasks to Claude Code, Codex or any ACP agent, and accept the work only with proof: passing checks, untouched protected files and verified acceptance criteria.",
+  "version": "0.6.0",
+  "publisher": "vumble",
+  "icon": "media/icon.png",
+  "galleryBanner": {
+    "color": "#14161a",
+    "theme": "dark"
+  },
+  "homepage": "https://github.com/shivamchawla98/proofboard#readme",
   "license": "Apache-2.0",
   "repository": {
     "type": "git",
-    "url": "https://github.com/shivamchawla98/agentic-pm.git"
+    "url": "https://github.com/shivamchawla98/proofboard.git"
   },
   "bugs": {
-    "url": "https://github.com/shivamchawla98/agentic-pm/issues"
+    "url": "https://github.com/shivamchawla98/proofboard/issues"
   },
   "categories": [
     "Other",
@@ -38,7 +44,7 @@
       "activitybar": [
         {
           "id": "agenticPm",
-          "title": "Agentic PM",
+          "title": "Proofboard",
           "icon": "$(checklist)"
         }
       ]
@@ -59,243 +65,243 @@
       {
         "command": "agenticPm.addTask",
         "title": "Add Task",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(add)"
       },
       {
         "command": "agenticPm.planFromGoal",
         "title": "Plan Tasks from a Goal (Claude)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(sparkle)"
       },
       {
         "command": "agenticPm.importTodos",
         "title": "Import TODO/FIXME Comments as Tasks",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(search)"
       },
       {
         "command": "agenticPm.importIssues",
         "title": "Import GitHub Issues",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(github)"
       },
       {
         "command": "agenticPm.generateReport",
         "title": "Generate Standup / Status Report (Claude)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(output)"
       },
       {
         "command": "agenticPm.refresh",
         "title": "Refresh",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(refresh)"
       },
       {
         "command": "agenticPm.openTask",
         "title": "Open Task Actions",
-        "category": "Agentic PM"
+        "category": "Proofboard"
       },
       {
         "command": "agenticPm.runAgent",
         "title": "Run Agent on Task",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(play)"
       },
       {
         "command": "agenticPm.startTask",
         "title": "Start Task on Git Branch",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(git-branch)"
       },
       {
         "command": "agenticPm.cycleStatus",
         "title": "Move Task to Next Status",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(arrow-right)"
       },
       {
         "command": "agenticPm.markDone",
         "title": "Mark Task Done",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(check)"
       },
       {
         "command": "agenticPm.editTask",
         "title": "Edit Task",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(edit)"
       },
       {
         "command": "agenticPm.deleteTask",
         "title": "Delete Task",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(trash)"
       },
       {
         "command": "agenticPm.openBoard",
         "title": "Open Kanban Board",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(project)"
       },
       {
         "command": "agenticPm.runAgentIsolated",
         "title": "Run Agent in Isolated Worktree",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(repo-forked)"
       },
       {
         "command": "agenticPm.runManyIsolated",
         "title": "Run Agents in Parallel (Worktrees)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(run-all)"
       },
       {
         "command": "agenticPm.reviewAgent",
         "title": "Show Full Diff",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(diff)"
       },
       {
         "command": "agenticPm.mergeAgent",
         "title": "Accept & Merge (evidence-gated)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(git-merge)"
       },
       {
         "command": "agenticPm.removeAgent",
         "title": "Remove Agent Worktree",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(trash)"
       },
       {
         "command": "agenticPm.openAgentWindow",
         "title": "Open Agent Worktree in New Window",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(window)"
       },
       {
         "command": "agenticPm.refreshAgents",
         "title": "Refresh Agents",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(refresh)"
       },
       {
         "command": "agenticPm.connectIntegration",
         "title": "Connect Project Tool (Linear / Asana / Notion)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(plug)"
       },
       {
         "command": "agenticPm.syncIntegrations",
         "title": "Import from Connected Project Tools",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(cloud-download)"
       },
       {
         "command": "agenticPm.disconnectIntegration",
         "title": "Disconnect Project Tool",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(debug-disconnect)"
       },
       {
         "command": "agenticPm.editTaskDetails",
         "title": "Open Task Details",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(edit)"
       },
       {
         "command": "agenticPm.startNextReady",
         "title": "Start Next Ready Task",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(debug-start)"
       },
       {
         "command": "agenticPm.setStatus",
         "title": "Set Task Status…",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(list-selection)"
       },
       {
         "command": "agenticPm.setDependencies",
         "title": "Set Task Dependencies…",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(references)"
       },
       {
         "command": "agenticPm.addMemory",
         "title": "Add Task Memory…",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(note)"
       },
       {
         "command": "agenticPm.copyMcpConfig",
         "title": "Copy MCP Config for External Agents",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(copy)"
       },
       {
         "command": "agenticPm.reviewTask",
         "title": "Review Task (diff, checks, criteria, runs)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(eye)"
       },
       {
         "command": "agenticPm.verifyTask",
         "title": "Verify Task (run checks + protected-files check)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(beaker)"
       },
       {
         "command": "agenticPm.acceptTask",
         "title": "Accept Task (gated Done, merges isolated branch)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(check-all)"
       },
       {
         "command": "agenticPm.runAgentWith",
         "title": "Run Agent With… (Claude, Codex, ACP)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(hubot)"
       },
       {
         "command": "agenticPm.stopAgent",
         "title": "Stop Running Agent",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(debug-stop)"
       },
       {
         "command": "agenticPm.syncTrackers",
         "title": "Sync with Trackers (GitHub, Linear)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(sync)"
       },
       {
         "command": "agenticPm.resolveSyncConflicts",
         "title": "Resolve Sync Conflicts",
-        "category": "Agentic PM"
+        "category": "Proofboard"
       },
       {
         "command": "agenticPm.createPullRequest",
         "title": "Create Pull Request (with evidence)",
-        "category": "Agentic PM",
+        "category": "Proofboard",
         "icon": "$(git-pull-request)"
       },
       {
         "command": "agenticPm.importSpecs",
         "title": "Import Spec Tasks (Kiro, Spec Kit, Task Master)",
-        "category": "Agentic PM"
+        "category": "Proofboard"
       },
       {
         "command": "agenticPm.usageReport",
         "title": "Usage Report (local, shareable)",
-        "category": "Agentic PM"
+        "category": "Proofboard"
       },
       {
         "command": "agenticPm.getStarted",
         "title": "Get Started",
-        "category": "Agentic PM"
+        "category": "Proofboard"
       }
     ],
     "menus": {
@@ -541,7 +547,7 @@
       }
     ],
     "configuration": {
-      "title": "Agentic PM",
+      "title": "Proofboard",
       "properties": {
         "agenticPm.claudePath": {
           "type": "string",
@@ -696,13 +702,13 @@
     "mcpServerDefinitionProviders": [
       {
         "id": "agenticPm.board",
-        "label": "Agentic PM Board"
+        "label": "Proofboard"
       }
     ],
     "walkthroughs": [
       {
         "id": "gettingStarted",
-        "title": "Get started with Agentic PM",
+        "title": "Get started with Proofboard",
         "description": "Tasks any coding agent can pick up, prove it finished, and report back.",
         "steps": [
           {
@@ -811,5 +817,12 @@
     "@modelcontextprotocol/sdk": "^1.32.2",
     "zod": "^4.6.7"
   },
-  "preview": true
+  "preview": true,
+  "capabilities": {
+    "untrustedWorkspaces": {
+      "supported": false,
+      "description": "Proofboard runs coding agents, checks and setup scripts in your workspace, so it only runs in trusted workspaces."
+    },
+    "virtualWorkspaces": false
+  }
 }

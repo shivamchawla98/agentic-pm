@@ -12,7 +12,7 @@ export async function startTaskOnBranch(store: TaskStore, task: Task) {
 
   const inRepo = await run('git', ['rev-parse', '--is-inside-work-tree'], cwd, 10_000);
   if (inRepo.code !== 0) {
-    vscode.window.showWarningMessage('Agentic PM: this folder is not a git repository, so no branch was created.');
+    vscode.window.showWarningMessage('Proofboard: this folder is not a git repository, so no branch was created.');
     await store.setStatus(task.id, 'running');
     return;
   }
@@ -21,11 +21,11 @@ export async function startTaskOnBranch(store: TaskStore, task: Task) {
   const exists = (await run('git', ['rev-parse', '--verify', '--quiet', `refs/heads/${branch}`], cwd, 10_000)).code === 0;
   const res = await run('git', exists ? ['checkout', branch] : ['checkout', '-b', branch], cwd, 30_000);
   if (res.code !== 0) {
-    vscode.window.showErrorMessage(`Agentic PM: git checkout failed. ${res.stderr.slice(0, 200)}`);
+    vscode.window.showErrorMessage(`Proofboard: git checkout failed. ${res.stderr.slice(0, 200)}`);
     return;
   }
 
   await store.update(task.id, { branch });
   await store.setStatus(task.id, 'running');
-  vscode.window.showInformationMessage(`Agentic PM: on branch ${branch}`);
+  vscode.window.showInformationMessage(`Proofboard: on branch ${branch}`);
 }

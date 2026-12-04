@@ -68,7 +68,7 @@ function newTracker(store: TaskStore, taskId: string, runId: string, agent: Adap
 /** Stops a task's running agent (headless process or terminal). The run is recorded as stopped, not failed. */
 export async function stopAgent(store: TaskStore, task: Task): Promise<boolean> {
   const l = liveRunFor(task.id);
-  if (!l) { vscode.window.showInformationMessage(`Agentic PM: no agent started from this window is running "${task.title}".`); return false; }
+  if (!l) { vscode.window.showInformationMessage(`Proofboard: no agent started from this window is running "${task.title}".`); return false; }
   await store.ledger!.updateRun(task.id, l.runId, { exitReason: 'stopped' });
   if (['running', 'needs_input'].includes(store.get(task.id)?.status ?? '')) await store.setStatus(task.id, 'needs_input', 'Agent stopped by you');
   l.stop();
@@ -104,16 +104,16 @@ function envConfig(): EnvConfig {
  */
 export async function launchAgent(store: TaskStore, task: Task, opts: LaunchOptions): Promise<boolean> {
   const root = store.root?.fsPath;
-  if (!root) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return false; }
-  if (!mcp) { vscode.window.showErrorMessage('Agentic PM: the task server is not running. Reload the window.'); return false; }
-  if (liveRunFor(task.id)) { vscode.window.showWarningMessage(`Agentic PM: an agent is already running "${task.title}". Stop it first.`); return false; }
+  if (!root) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return false; }
+  if (!mcp) { vscode.window.showErrorMessage('Proofboard: the task server is not running. Reload the window.'); return false; }
+  if (liveRunFor(task.id)) { vscode.window.showWarningMessage(`Proofboard: an agent is already running "${task.title}". Stop it first.`); return false; }
 
   const agentId = opts.agent ?? agentFor(task);
-  if (agentId === 'manual') { vscode.window.showInformationMessage(`Agentic PM: "${task.title}" is assigned to a human (executor: manual).`); return false; }
+  if (agentId === 'manual') { vscode.window.showInformationMessage(`Proofboard: "${task.title}" is assigned to a human (executor: manual).`); return false; }
   const info = ADAPTERS[agentId];
   const { bin, args: binArgs, setting } = binFor(agentId);
   if (!bin) {
-    const pick = await vscode.window.showErrorMessage(`Agentic PM: ${info.label} was not found. Set ${setting}.`, 'Open setting');
+    const pick = await vscode.window.showErrorMessage(`Proofboard: ${info.label} was not found. Set ${setting}.`, 'Open setting');
     if (pick) vscode.commands.executeCommand('workbench.action.openSettings', setting);
     return false;
   }
@@ -147,14 +147,14 @@ export async function launchAgent(store: TaskStore, task: Task, opts: LaunchOpti
   if (cfg().get<boolean>('provisionEnv') ?? true) {
     try {
       const p = await vscode.window.withProgress(
-        { location: vscode.ProgressLocation.Notification, title: `Agentic PM: preparing the environment for "${task.title}"…` },
+        { location: vscode.ProgressLocation.Notification, title: `Proofboard: preparing the environment for "${task.title}"…` },
         () => provision(root, store.get(task.id)!, store.tasks, opts.cwd, envConfig()));
       await store.update(task.id, { env: p.env });
       if (p.setup.ran) await store.addLog(task.id, `Setup script ran in ${path.basename(opts.cwd)} (ports ${p.env.portBase}–${p.env.portBase + p.env.portCount - 1})`);
       vars = p.vars;
     } catch (e: any) {
       await store.addLog(task.id, `Environment setup failed: ${e.message}`);
-      vscode.window.showErrorMessage(`Agentic PM: ${e.message}`);
+      vscode.window.showErrorMessage(`Proofboard: ${e.message}`);
       return false;
     }
   }
@@ -188,8 +188,8 @@ export async function launchAgent(store: TaskStore, task: Task, opts: LaunchOpti
 
   let stopFn: () => void = () => undefined;
   const onBudget = (spent: number, max: number) => {
-    if (headless) { stopFn(); vscode.window.showWarningMessage(`Agentic PM: stopped "${fresh.title}" at its budget (${fmtUsd(spent)} of ${fmtUsd(max)}).`); return; }
-    vscode.window.showWarningMessage(`Agentic PM: "${fresh.title}" reached its budget (${fmtUsd(spent)} of ${fmtUsd(max)}).`, 'Stop agent').then(p => {
+    if (headless) { stopFn(); vscode.window.showWarningMessage(`Proofboard: stopped "${fresh.title}" at its budget (${fmtUsd(spent)} of ${fmtUsd(max)}).`); return; }
+    vscode.window.showWarningMessage(`Proofboard: "${fresh.title}" reached its budget (${fmtUsd(spent)} of ${fmtUsd(max)}).`, 'Stop agent').then(p => {
       if (p) void stopAgent(store, store.get(task.id)!);
     });
   };
@@ -222,7 +222,7 @@ export async function launchAgent(store: TaskStore, task: Task, opts: LaunchOpti
   const write = (s: string) => out.fire(s.replace(/\r?\n/g, '\r\n') + '\r\n');
   const pty: vscode.Pseudoterminal = {
     onDidWrite: out.event,
-    open: () => write(`Agentic PM · ${info.label}${model ? ` (${model})` : ''} · task ${task.id} · run ${runId}\n${opts.cwd}\n`),
+    open: () => write(`Proofboard · ${info.label}${model ? ` (${model})` : ''} · task ${task.id} · run ${runId}\n${opts.cwd}\n`),
     close: () => { if (live.has(runId)) void stopAgent(store, store.get(task.id)!); },
   };
   const term = vscode.window.createTerminal({ name, pty, iconPath: new vscode.ThemeIcon('hubot') });
@@ -280,7 +280,7 @@ async function askPermission(title: string, req: PermissionRequest): Promise<str
 /** Use case 2: run an agent on a task in the workspace folder itself. */
 export async function runAgentOnTask(store: TaskStore, task: Task, agent?: AdapterInfo['id']) {
   const root = store.root;
-  if (!root) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+  if (!root) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return; }
   await launchAgent(store, task, { cwd: root.fsPath, agent });
 }
 

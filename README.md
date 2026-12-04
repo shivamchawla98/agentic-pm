@@ -1,12 +1,13 @@
-# Agentic PM
+# Proofboard
 
 **Tasks any coding agent can pick up, prove finished, and report back.**
+A [Vumble](https://vumble.in) product.
 
 A task board inside VS Code, built for handing work to AI coding agents (Claude Code, Codex, or any
 [Agent Client Protocol](https://agentclientprotocol.com) agent) and reviewing what comes back. Tasks live in
 `.agentic-pm/tasks.json` in your repo, so you, the extension and the agents all work from the same file.
 
-![The Agentic PM board](docs/images/board.png)
+![Proofboard](docs/images/board.png)
 
 - **Hand a task to an agent.** It gets the goal, acceptance criteria and task memory, runs in its own git worktree
   with its own ports, and reports through the board's MCP server. Run several in parallel.
@@ -24,15 +25,15 @@ A task board inside VS Code, built for handing work to AI coding agents (Claude 
 
 ## Install
 
-1. Download `agentic-pm-<version>.vsix` from the latest [release](https://github.com/shivamchawla98/agentic-pm/releases)
+1. Download `proofboard-<version>.vsix` from the latest [release](https://github.com/shivamchawla98/proofboard/releases)
    (or the file you were sent).
 2. Install it: **Extensions** view → `…` → **Install from VSIX…**, or
 
    ```bash
-   code --install-extension agentic-pm-0.5.0.vsix
+   code --install-extension proofboard-0.6.0.vsix
    ```
 
-3. Reload. The **Get started with Agentic PM** walkthrough opens; reopen it any time with **Agentic PM: Get Started**.
+3. Reload. The **Get started with Proofboard** walkthrough opens; reopen it any time with **Proofboard: Get Started**.
 
 Needs VS Code 1.101 or later, `git`, and at least one agent CLI, signed in:
 
@@ -48,7 +49,7 @@ Optional: `gh` (signed in) for GitHub issues, sync and pull requests; a Linear p
 
 Open a git repo you don't mind an agent changing.
 
-1. **Open the board**: *Agentic PM: Open Kanban Board*, or the board icon in the **Agentic PM** sidebar.
+1. **Open the board**: *Proofboard: Open Kanban Board*, or the board icon in the **Proofboard** sidebar.
 2. **Add a task** (`+ Add task`), small and checkable, e.g. "Fix the off-by-one in `paginate()`".
 3. **Make it verifiable**: ✎ on the card. Add one acceptance criterion, a check (`npm test`) and, if you like, a
    protected path (`test/**`) and a budget ($1).
@@ -75,7 +76,7 @@ Task Master.
 ## Feedback
 
 Design partners: see [docs/design-partners.md](docs/design-partners.md). Bugs and ideas:
-[issues](https://github.com/shivamchawla98/agentic-pm/issues). What changed in each version: [CHANGELOG](CHANGELOG.md).
+[issues](https://github.com/shivamchawla98/proofboard/issues). What changed in each version: [CHANGELOG](CHANGELOG.md).
 Product direction: [docs/PRD.md](docs/PRD.md).
 
 ## Settings

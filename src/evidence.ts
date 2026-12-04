@@ -7,7 +7,7 @@ import * as os from 'os';
 import * as path from 'path';
 import { Task, Verification, CheckResult, AcceptanceCriterion } from './schema';
 
-/** Agentic PM's own bookkeeping. Never counted as an agent change; agents may not edit it directly. */
+/** Proofboard's own bookkeeping. Never counted as an agent change; agents may not edit it directly. */
 export const BOOKKEEPING_DIR = '.agentic-pm';
 /** Generated per-task env file (PRD R5); never part of the agent's diff. */
 export const ENV_FILE = '.env.agentic';
@@ -121,7 +121,7 @@ export function git(args: string[], cwd: string, env?: NodeJS.ProcessEnv): Promi
 
 const EXCLUDES = [`:(exclude)${BOOKKEEPING_DIR}`, `:(exclude)${ENV_FILE}`];
 
-/** Files changed since `base` (committed, uncommitted, untracked), excluding Agentic PM bookkeeping. */
+/** Files changed since `base` (committed, uncommitted, untracked), excluding Proofboard bookkeeping. */
 export async function changedFiles(cwd: string, base = 'HEAD'): Promise<string[]> {
   const tracked = await git(['diff', '--name-only', '--relative', '--no-renames', base, '--', '.', ...EXCLUDES], cwd);
   if (tracked.code !== 0) throw new Error(`git diff failed: ${tracked.stderr.trim()}`);
@@ -136,7 +136,7 @@ export async function diffSince(cwd: string, base = 'HEAD'): Promise<string> {
   return r.code === 0 ? r.stdout : '';
 }
 
-/** Uncommitted agent work (tracked and untracked), excluding Agentic PM bookkeeping. */
+/** Uncommitted agent work (tracked and untracked), excluding Proofboard bookkeeping. */
 export async function pendingChanges(cwd: string): Promise<string[]> {
   const r = await git(['status', '--porcelain', '--', '.', ...EXCLUDES], cwd);
   return r.code === 0 ? r.stdout.split('\n').filter(Boolean) : [];

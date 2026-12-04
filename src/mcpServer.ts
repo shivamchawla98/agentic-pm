@@ -32,7 +32,7 @@ function buildServer(ledger: Ledger, agentName: string): McpServer {
   };
 
   server.registerTool('list_tasks', {
-    description: 'List tasks on the Agentic PM board. Optionally filter by status.',
+    description: 'List tasks on the Proofboard board. Optionally filter by status.',
     inputSchema: { status: z.enum(['backlog', 'ready', 'running', 'needs_input', 'review', 'done', 'failed', 'cancelled']).optional() },
   }, async ({ status }) => {
     const all = ledger.tasks;

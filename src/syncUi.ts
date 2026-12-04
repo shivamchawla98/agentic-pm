@@ -48,16 +48,16 @@ export async function syncTrackers(store: TaskStore, integrations: Integrations,
   if (!store.root || !store.ledger) return;
   const linked = store.tasks.filter(t => trackerRef(t) && (!opts.only || opts.only.includes(t.id)));
   if (!linked.length) {
-    if (!opts.quiet) vscode.window.showInformationMessage('Agentic PM: no tasks are linked to GitHub or Linear issues. Import issues first.');
+    if (!opts.quiet) vscode.window.showInformationMessage('Proofboard: no tasks are linked to GitHub or Linear issues. Import issues first.');
     return;
   }
   const tr = await trackers(store, integrations);
   const c: Collected = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: `Agentic PM: checking ${linked.length} linked issue(s)…` },
+    { location: vscode.ProgressLocation.Notification, title: `Proofboard: checking ${linked.length} linked issue(s)…` },
     () => collect(store.ledger!, tr, opts.only));
   const ops = allOps(c);
-  for (const e of c.errors) vscode.window.showWarningMessage(`Agentic PM: could not fetch the issue for "${store.get(e.taskId)?.title}": ${e.error.slice(0, 200)}`);
-  if (c.skipped.length && !opts.quiet) vscode.window.showWarningMessage(`Agentic PM: ${c.skipped.length} Linear-linked task(s) skipped: connect Linear first.`);
+  for (const e of c.errors) vscode.window.showWarningMessage(`Proofboard: could not fetch the issue for "${store.get(e.taskId)?.title}": ${e.error.slice(0, 200)}`);
+  if (c.skipped.length && !opts.quiet) vscode.window.showWarningMessage(`Proofboard: ${c.skipped.length} Linear-linked task(s) skipped: connect Linear first.`);
 
   let accepted = new Set<SyncOp>();
   const auto = ops.filter(o => autoSync((o.kind === 'create_subtask' ? o.parent : o.ref).tracker));
@@ -72,20 +72,20 @@ export async function syncTrackers(store: TaskStore, integrations: Integrations,
     else if (!c.plans.some(p => p.pulls.length || p.conflicts.length) && !auto.length) return;
   }
   const res = await vscode.window.withProgress(
-    { location: vscode.ProgressLocation.Notification, title: 'Agentic PM: syncing…' },
+    { location: vscode.ProgressLocation.Notification, title: 'Proofboard: syncing…' },
     () => apply(store.ledger!, tr, c, op => accepted.has(op)));
   await store.load();
   const parts = [`${res.done.length} written`, res.pulled ? `${res.pulled} pulled` : '', res.failed.length ? `${res.failed.length} failed` : '', res.conflicts ? `${res.conflicts} conflict(s)` : ''].filter(Boolean);
-  if (res.failed.length) vscode.window.showErrorMessage(`Agentic PM: sync — ${parts.join(', ')}. ${res.failed[0].error.slice(0, 200)}`);
+  if (res.failed.length) vscode.window.showErrorMessage(`Proofboard: sync — ${parts.join(', ')}. ${res.failed[0].error.slice(0, 200)}`);
   else if (res.conflicts) {
-    const pick = await vscode.window.showWarningMessage(`Agentic PM: sync — ${parts.join(', ')}. Conflicts are never overwritten; resolve them per task.`, 'Resolve conflicts');
+    const pick = await vscode.window.showWarningMessage(`Proofboard: sync — ${parts.join(', ')}. Conflicts are never overwritten; resolve them per task.`, 'Resolve conflicts');
     if (pick) await resolveConflicts(store);
-  } else if (!opts.quiet || res.done.length) vscode.window.showInformationMessage(`Agentic PM: sync — ${parts.join(', ') || 'nothing to do'}.`);
+  } else if (!opts.quiet || res.done.length) vscode.window.showInformationMessage(`Proofboard: sync — ${parts.join(', ') || 'nothing to do'}.`);
 }
 
 export async function resolveConflicts(store: TaskStore) {
   const items = store.tasks.flatMap(t => (t.sync?.conflicts ?? []).map(c => ({ t, c })));
-  if (!items.length) { vscode.window.showInformationMessage('Agentic PM: no sync conflicts.'); return; }
+  if (!items.length) { vscode.window.showInformationMessage('Proofboard: no sync conflicts.'); return; }
   const pick = await vscode.window.showQuickPick(items.map(i => ({ label: i.t.title, description: i.c.note, detail: `here: "${i.c.local ?? ''}" · tracker: "${i.c.remote ?? ''}"`, i })), { title: 'Resolve a sync conflict' });
   if (!pick) return;
   const { t, c } = pick.i;
@@ -118,17 +118,17 @@ export async function onLinkedStatusChange(store: TaskStore, integrations: Integ
 export async function createPullRequest(store: TaskStore, integrations: Integrations, task: Task) {
   const root = store.root?.fsPath;
   if (!root) return;
-  if (!task.branch) { vscode.window.showWarningMessage('Agentic PM: this task has no branch. Run it in an isolated worktree, or start it on a branch.'); return; }
+  if (!task.branch) { vscode.window.showWarningMessage('Proofboard: this task has no branch. Run it in an isolated worktree, or start it on a branch.'); return; }
   if (task.prUrl) {
     const go = await vscode.window.showInformationMessage(`"${task.title}" already has a PR.`, 'Open PR');
     if (go) vscode.env.openExternal(vscode.Uri.parse(task.prUrl));
     return;
   }
   const remote = (await run('git', ['remote', 'get-url', 'origin'], root, 10_000)).stdout.trim();
-  if (!remote) { vscode.window.showWarningMessage('Agentic PM: no "origin" remote to push to.'); return; }
+  if (!remote) { vscode.window.showWarningMessage('Proofboard: no "origin" remote to push to.'); return; }
   const base = (await run('git', ['branch', '--show-current'], root, 10_000)).stdout.trim() || 'main';
   const ahead = Number((await run('git', ['rev-list', '--count', `${base}..${task.branch}`], root, 10_000)).stdout.trim()) || 0;
-  if (!ahead) { vscode.window.showWarningMessage(`Agentic PM: ${task.branch} has no commits that are not in ${base}.`); return; }
+  if (!ahead) { vscode.window.showWarningMessage(`Proofboard: ${task.branch} has no commits that are not in ${base}.`); return; }
   const ref = trackerRef(task);
   const closes = ref?.tracker === 'github' ? `Closes #${ref.number}` : ref?.tracker === 'linear' ? `Fixes ${task.title.split(' ')[0]}` : undefined;
   const body = evidenceMarkdown(task, { closes });
@@ -138,7 +138,7 @@ export async function createPullRequest(store: TaskStore, integrations: Integrat
     { modal: true, detail: `${remote}\n${ahead} commit(s). Title: "${title}". The body includes the spec, criteria evidence, check results and cost.` },
     'Push and open PR');
   if (ok !== 'Push and open PR') return;
-  const res = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Agentic PM: pushing and opening the PR…' }, async () => {
+  const res = await vscode.window.withProgress({ location: vscode.ProgressLocation.Notification, title: 'Proofboard: pushing and opening the PR…' }, async () => {
     const push = await run('git', ['push', '-u', 'origin', task.branch!], root, 120_000);
     if (push.code !== 0) return { error: `git push failed: ${push.stderr.slice(0, 300)}` };
     const bodyFile = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'apm-pr-')), 'body.md');
@@ -148,10 +148,10 @@ export async function createPullRequest(store: TaskStore, integrations: Integrat
     if (pr.code !== 0) return { error: `gh pr create failed: ${pr.stderr.slice(0, 300)}` };
     return { url: pr.stdout.trim().split('\n').pop()! };
   });
-  if ('error' in res) { vscode.window.showErrorMessage(`Agentic PM: ${res.error}`); return; }
+  if ('error' in res) { vscode.window.showErrorMessage(`Proofboard: ${res.error}`); return; }
   await store.update(task.id, { prUrl: res.url });
   await store.addLog(task.id, `Opened pull request ${res.url}`);
-  const next = await vscode.window.showInformationMessage(`Agentic PM: opened ${res.url}`, 'Open PR', ...(ref ? [`Link on ${LABEL[ref.tracker]}`] : []));
+  const next = await vscode.window.showInformationMessage(`Proofboard: opened ${res.url}`, 'Open PR', ...(ref ? [`Link on ${LABEL[ref.tracker]}`] : []));
   if (next === 'Open PR') vscode.env.openExternal(vscode.Uri.parse(res.url));
   else if (next) await syncTrackers(store, integrations, { only: [task.id] });
 }
@@ -160,7 +160,7 @@ export async function createPullRequest(store: TaskStore, integrations: Integrat
 
 export async function importSpecs(store: TaskStore) {
   const root = store.root;
-  if (!root || !store.ledger) { vscode.window.showWarningMessage('Agentic PM: open a folder first.'); return; }
+  if (!root || !store.ledger) { vscode.window.showWarningMessage('Proofboard: open a folder first.'); return; }
   const found: { format: SpecFormat; rel: string }[] = [];
   for (const g of SPEC_GLOBS) {
     for (const uri of await vscode.workspace.findFiles(new vscode.RelativePattern(root, g.glob), '**/node_modules/**', 50)) {
@@ -169,7 +169,7 @@ export async function importSpecs(store: TaskStore) {
       if (!found.some(f => f.rel === rel)) found.push({ format, rel });
     }
   }
-  if (!found.length) { vscode.window.showInformationMessage('Agentic PM: no Kiro (.kiro/specs/*/tasks.md), Spec Kit (specs/*/tasks.md) or Task Master (.taskmaster/tasks/tasks.json) files found.'); return; }
+  if (!found.length) { vscode.window.showInformationMessage('Proofboard: no Kiro (.kiro/specs/*/tasks.md), Spec Kit (specs/*/tasks.md) or Task Master (.taskmaster/tasks/tasks.json) files found.'); return; }
   const NAMES: Record<SpecFormat, string> = { kiro: 'Kiro', speckit: 'Spec Kit', taskmaster: 'Task Master' };
   const picks = await vscode.window.showQuickPick(found.map(f => ({ label: f.rel, description: NAMES[f.format], picked: true, f })), { canPickMany: true, title: 'Import tasks from spec files' });
   if (!picks?.length) return;
@@ -179,9 +179,9 @@ export async function importSpecs(store: TaskStore) {
       const r = await importSpecFile(store.ledger, root.fsPath, f.rel, f.format);
       added += r.added; skipped += r.skipped;
     } catch (e: any) {
-      vscode.window.showErrorMessage(`Agentic PM: could not import ${f.rel}: ${e.message}`);
+      vscode.window.showErrorMessage(`Proofboard: could not import ${f.rel}: ${e.message}`);
     }
   }
   await store.load();
-  vscode.window.showInformationMessage(`Agentic PM: imported ${added} task(s)${skipped ? `; ${skipped} already on the board` : ''}.`);
+  vscode.window.showInformationMessage(`Proofboard: imported ${added} task(s)${skipped ? `; ${skipped} already on the board` : ''}.`);
 }

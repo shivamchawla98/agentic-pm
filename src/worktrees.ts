@@ -27,9 +27,9 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
   const root = store.root?.fsPath;
   if (!root) return;
   const repo = await repoRoot(root);
-  if (!repo) { vscode.window.showWarningMessage('Agentic PM: isolated agents need a git repository.'); return; }
+  if (!repo) { vscode.window.showWarningMessage('Proofboard: isolated agents need a git repository.'); return; }
   const hasCommit = (await run('git', ['rev-parse', '--verify', 'HEAD'], repo, 10_000)).code === 0;
-  if (!hasCommit) { vscode.window.showWarningMessage('Agentic PM: make at least one commit before running isolated agents.'); return; }
+  if (!hasCommit) { vscode.window.showWarningMessage('Proofboard: make at least one commit before running isolated agents.'); return; }
 
   const branch = task.branch ?? `task/${task.id.slice(0, 6)}-${slugify(task.title, 32)}`;
   let wt = task.worktree;
@@ -40,7 +40,7 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
     const args = branchExists ? ['worktree', 'add', wt, branch] : ['worktree', 'add', '-b', branch, wt];
     const res = await run('git', args, repo, 60_000);
     if (res.code !== 0) {
-      vscode.window.showErrorMessage(`Agentic PM: could not create worktree. ${res.stderr.slice(0, 250)}`);
+      vscode.window.showErrorMessage(`Proofboard: could not create worktree. ${res.stderr.slice(0, 250)}`);
       return;
     }
   }
@@ -57,13 +57,13 @@ export async function runAgentIsolated(store: TaskStore, task: Task, opts: { qui
 
 export async function runManyIsolated(store: TaskStore) {
   const candidates = readyQueue(store.tasks);
-  if (!candidates.length) { vscode.window.showInformationMessage('Agentic PM: no Ready, unblocked tasks to run.'); return; }
+  if (!candidates.length) { vscode.window.showInformationMessage('Proofboard: no Ready, unblocked tasks to run.'); return; }
   const picks = await vscode.window.showQuickPick(
     candidates.map(t => ({ label: t.title, description: t.priority, t })),
     { canPickMany: true, title: 'Run agents in parallel (each in its own worktree)', placeHolder: 'Pick up to 5 tasks' },
   );
   if (!picks?.length) return;
-  if (picks.length > 5) { vscode.window.showWarningMessage('Agentic PM: pick at most 5 tasks at once.'); return; }
+  if (picks.length > 5) { vscode.window.showWarningMessage('Proofboard: pick at most 5 tasks at once.'); return; }
   const ok = await vscode.window.showWarningMessage(
     `Start ${picks.length} agents in parallel? Each opens its own terminal and branch. Every agent run uses Claude credits.`,
     { modal: true }, 'Start agents');
@@ -146,7 +146,7 @@ export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean
   const repo = await repoRoot(root);
   if (!repo) return false;
   const dirty = (await run('git', ['status', '--porcelain', '--untracked-files=no'], repo, 10_000)).stdout.trim();
-  if (dirty) { vscode.window.showWarningMessage('Agentic PM: commit or stash your own changes before merging an agent branch.'); return false; }
+  if (dirty) { vscode.window.showWarningMessage('Proofboard: commit or stash your own changes before merging an agent branch.'); return false; }
   if (task.worktree && fs.existsSync(task.worktree)) {
     const pending = (await pendingChanges(task.worktree)).length;
     if (pending) {
@@ -159,7 +159,7 @@ export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean
         try {
           const sha = await commitPending(task.worktree, `Agent changes: ${task.title.slice(0, 60)}`);
           if (sha) await store.ledger!.addLog(task.id, `Committed the agent's uncommitted changes on ${task.branch} (${sha.slice(0, 7)})`);
-        } catch (e: any) { vscode.window.showErrorMessage(`Agentic PM: ${e.message}`); return false; }
+        } catch (e: any) { vscode.window.showErrorMessage(`Proofboard: ${e.message}`); return false; }
       }
     }
   }
@@ -173,10 +173,10 @@ export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean
     if (!how) return false;
     if (how === 'Merge on GitHub') {
       const m = await run('gh', ['pr', 'merge', task.prUrl, '--merge'], repo, 120_000);
-      if (m.code !== 0) { vscode.window.showErrorMessage(`Agentic PM: GitHub did not merge the PR. ${(m.stderr || m.stdout).slice(0, 300)}`); return false; }
+      if (m.code !== 0) { vscode.window.showErrorMessage(`Proofboard: GitHub did not merge the PR. ${(m.stderr || m.stdout).slice(0, 300)}`); return false; }
       await store.addLog(task.id, `Merged pull request ${task.prUrl} on GitHub`);
       const pull = await run('git', ['pull', '--ff-only'], repo, 120_000);
-      if (pull.code !== 0) vscode.window.showWarningMessage(`Agentic PM: the PR is merged, but ${current} could not fast-forward. Pull it yourself. ${pull.stderr.slice(0, 200)}`);
+      if (pull.code !== 0) vscode.window.showWarningMessage(`Proofboard: the PR is merged, but ${current} could not fast-forward. Pull it yourself. ${pull.stderr.slice(0, 200)}`);
       else await store.addLog(task.id, `Fast-forwarded ${current} from origin`);
       return true;
     }
@@ -187,7 +187,7 @@ export async function mergeBranch(store: TaskStore, task: Task): Promise<boolean
   }
   const res = await run('git', ['merge', '--no-ff', '-m', `Merge ${task.branch}: ${task.title}`, task.branch], repo, 60_000);
   if (res.code !== 0) {
-    vscode.window.showErrorMessage(`Agentic PM: merge did not complete (conflicts?). Resolve in Source Control. ${res.stderr.slice(0, 200)}`);
+    vscode.window.showErrorMessage(`Proofboard: merge did not complete (conflicts?). Resolve in Source Control. ${res.stderr.slice(0, 200)}`);
     return false;
   }
   await store.addLog(task.id, `Merged ${task.branch} into ${current}`);
@@ -207,7 +207,7 @@ export async function removeAgent(store: TaskStore, task: Task, opts: { skipConf
   if (fs.existsSync(task.worktree)) {
     const res = await run('git', ['worktree', 'remove', task.worktree], root, 30_000);
     if (res.code !== 0) {
-      vscode.window.showErrorMessage(`Agentic PM: worktree not removed (it may have uncommitted changes). ${res.stderr.slice(0, 200)}`);
+      vscode.window.showErrorMessage(`Proofboard: worktree not removed (it may have uncommitted changes). ${res.stderr.slice(0, 200)}`);
       return;
     }
   } else {

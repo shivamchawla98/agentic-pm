@@ -43,13 +43,13 @@ export class TaskStore {
     }
     const migratedFrom = await this.ledger.load();
     if (migratedFrom !== undefined) {
-      vscode.window.showInformationMessage(`Agentic PM: upgraded tasks.json from v${migratedFrom} to v2.`);
+      vscode.window.showInformationMessage(`Proofboard: upgraded tasks.json from v${migratedFrom} to v2.`);
     }
     this._change.fire();
   }
 
   private need(): Ledger {
-    if (!this.ledger) throw new Error('Agentic PM: open a folder first.');
+    if (!this.ledger) throw new Error('Proofboard: open a folder first.');
     return this.ledger;
   }
 

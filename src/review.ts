@@ -41,7 +41,7 @@ export async function verifyTask(store: TaskStore, task: Task, opts: { by?: stri
   const root = store.root?.fsPath;
   if (!root || !store.ledger) return;
   if (!vscode.workspace.isTrusted) {
-    vscode.window.showWarningMessage('Agentic PM: Verify runs the task\'s check commands, so the workspace must be trusted first.');
+    vscode.window.showWarningMessage('Proofboard: Verify runs the task\'s check commands, so the workspace must be trusted first.');
     return;
   }
   const t = store.get(task.id) ?? task;
@@ -61,11 +61,11 @@ export async function verifyTask(store: TaskStore, task: Task, opts: { by?: stri
         (res.verification.protectedViolations.length ? `, protected files changed: ${res.verification.protectedViolations.join(', ')}` : '') +
         (g.ok ? ' — ready to accept.' : '.');
       const show = g.ok ? vscode.window.showInformationMessage : vscode.window.showWarningMessage;
-      show(`Agentic PM — ${msg}`, 'Open review').then(p => { if (p) ReviewPanel.show(store, t); });
+      show(`Proofboard — ${msg}`, 'Open review').then(p => { if (p) ReviewPanel.show(store, t); });
     }
     return res.verification;
   } catch (e: any) {
-    vscode.window.showErrorMessage(`Agentic PM: verification failed to run. ${e?.message ?? e}`);
+    vscode.window.showErrorMessage(`Proofboard: verification failed to run. ${e?.message ?? e}`);
   }
 }
 

@@ -12,7 +12,7 @@ export class BoardPanel {
 
   static show(context: vscode.ExtensionContext, store: TaskStore) {
     if (BoardPanel.current) { BoardPanel.current.panel.reveal(); return; }
-    const panel = vscode.window.createWebviewPanel('agenticPm.board', 'Agentic PM Board', vscode.ViewColumn.Active, {
+    const panel = vscode.window.createWebviewPanel('agenticPm.board', 'Proofboard', vscode.ViewColumn.Active, {
       enableScripts: true,
       retainContextWhenHidden: true,
       localResourceRoots: [],
